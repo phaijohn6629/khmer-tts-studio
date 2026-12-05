@@ -23,7 +23,8 @@ async def synthesize_khmer_speech(
     - volume: កម្រិតឮ ឧ. '+0%', '+10%'
     """
     voice = KHMER_VOICES.get(voice_key, KHMER_VOICES["female"])
-    chunks = split_text_chunks(normalize_math_and_numbers(text, max_chars=800))
+    _norm_txt = normalize_math_and_numbers(text)
+    chunks = split_text_chunks(_norm_txt, max_chars=800)
 
     if not chunks:
         raise ValueError("អត្ថបទមិនអាចទទេបានទេ។")
