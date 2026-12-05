@@ -1,0 +1,74 @@
+// ថ្ងៃក្រោយដាក់ Online គ្រាន់តែប្តូរ Link ខាងក្រោមនេះមួយបន្ទាត់គត់
+const API_URL = "http://127.0.0.1:8000/api/tts";
+
+const textInput = document.getElementById("textInput");
+const charCount = document.getElementById("charCount");
+const voiceSelect = document.getElementById("voiceSelect");
+const rateRange = document.getElementById("rateRange");
+const rateValue = document.getElementById("rateValue");
+const pitchRange = document.getElementById("pitchRange");
+const pitchValue = document.getElementById("pitchValue");
+const generateBtn = document.getElementById("generateBtn");
+const statusMsg = document.getElementById("statusMsg");
+const resultBox = document.getElementById("resultBox");
+const audioPlayer = document.getElementById("audioPlayer");
+const downloadLink = document.getElementById("downloadLink");
+
+let currentAudioUrl = null;
+
+const formatSigned = (val, unit) => `${Number(val) >= 0 ? "+" : ""}${val}${unit}`;
+
+textInput.addEventListener("input", () => {
+  charCount.textContent = `${textInput.value.length} / 5000 តួអក្សរ`;
+});
+
+rateRange.addEventListener("input", () => {
+  rateValue.textContent = formatSigned(rateRange.value, "%");
+});
+
+pitchRange.addEventListener("input", () => {
+  pitchValue.textContent = formatSigned(pitchRange.value, "Hz");
+});
+
+generateBtn.addEventListener("click", async () => {
+  const text = textInput.value.trim();
+  if (!text) {
+    statusMsg.textContent = "សូមបញ្ចូលអត្ថបទខ្មែរជាមុនសិន។";
+    return;
+  }
+
+  generateBtn.disabled = true;
+  statusMsg.textContent = "កំពុងបំប្លែងសំឡេង... សូមរង់ចាំបន្តិច។";
+
+  try {
+    const response = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text,
+        voice: voiceSelect.value,
+        rate: formatSigned(rateRange.value, "%"),
+        pitch: formatSigned(pitchRange.value, "Hz"),
+      }),
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err.detail || "មានបញ្ហាក្នុងការភ្ជាប់ទៅ Server។");
+    }
+
+    const audioBlob = await response.blob();
+    if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
+    currentAudioUrl = URL.createObjectURL(audioBlob);
+
+    audioPlayer.src = currentAudioUrl;
+    downloadLink.href = currentAudioUrl;
+    resultBox.classList.remove("hidden");
+    statusMsg.textContent = "បំប្លែងសំឡេងបានជោគជ័យ!";
+    audioPlayer.play();
+  } catch (error) {
+    statusMsg.textContent = `កំហុស៖ ${error.message}`;
+  } finally {
+    generateBtn.disabled = false;
+  }
+});

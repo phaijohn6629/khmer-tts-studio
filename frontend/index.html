@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Khmer TTS Studio</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>Khmer TTS Studio</h1>
+      <p>បំប្លែងអត្ថបទភាសាខ្មែរទៅជាសំឡេង AI (ប្រុស / ស្រី)</p>
+    </header>
+
+    <section class="card">
+      <div class="field-header">
+        <label for="textInput">បញ្ចូលអត្ថបទខ្មែរ</label>
+        <span id="charCount">0 / 5000 តួអក្សរ</span>
+      </div>
+      <textarea id="textInput" rows="7" maxlength="5000" placeholder="សូមវាយ ឬបិទភ្ជាប់អត្ថបទភាសាខ្មែរនៅទីនេះ..."></textarea>
+
+      <div class="controls">
+        <div class="control-group">
+          <label for="voiceSelect">ជ្រើសរើសសំឡេង</label>
+          <select id="voiceSelect">
+            <option value="female">ស្រី (ស្រីមុំ - Sreymom)</option>
+            <option value="male">ប្រុស (ពិសិដ្ឋ - Piseth)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="rateRange">ល្បឿន៖ <strong id="rateValue">+0%</strong></label>
+          <input type="range" id="rateRange" min="-50" max="50" step="5" value="0" />
+        </div>
+
+        <div class="control-group">
+          <label for="pitchRange">កម្រិតសំឡេង៖ <strong id="pitchValue">+0Hz</strong></label>
+          <input type="range" id="pitchRange" min="-20" max="20" step="2" value="0" />
+        </div>
+      </div>
+
+      <button id="generateBtn" class="btn-primary">បំប្លែងទៅជាសំឡេង</button>
+      <p id="statusMsg" class="status"></p>
+
+      <div id="resultBox" class="result-box hidden">
+        <audio id="audioPlayer" controls></audio>
+        <a id="downloadLink" class="btn-secondary" download="khmer_tts.mp3">ទាញយកឯកសារ MP3</a>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
