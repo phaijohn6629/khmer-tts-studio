@@ -130,3 +130,60 @@ generateBtn.addEventListener("click", async () => {
     generateBtn.disabled = false;
   }
 });
+
+const STORAGE_KEY = "khmer_tts_studio_settings_v1";
+
+function loadSavedSettings() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    const voiceSelect = document.getElementById("voiceSelect");
+    const rateInput = document.getElementById("rateInput") || document.getElementById("rateSlider");
+    const pitchInput = document.getElementById("pitchInput") || document.getElementById("pitchSlider");
+    const rateValue = document.getElementById("rateValue");
+    const pitchValue = document.getElementById("pitchValue");
+
+    if (saved.voice && voiceSelect) {
+      voiceSelect.value = saved.voice;
+    }
+    if (saved.rate !== undefined && rateInput) {
+      rateInput.value = saved.rate;
+      if (rateValue) rateValue.textContent = saved.rate;
+    }
+    if (saved.pitch !== undefined && pitchInput) {
+      pitchInput.value = saved.pitch;
+      if (pitchValue) pitchValue.textContent = saved.pitch;
+    }
+  } catch (err) {
+    console.warn("Could not load saved TTS settings:", err);
+  }
+}
+
+function saveCurrentSettings() {
+  try {
+    const voiceSelect = document.getElementById("voiceSelect");
+    const rateInput = document.getElementById("rateInput") || document.getElementById("rateSlider");
+    const pitchInput = document.getElementById("pitchInput") || document.getElementById("pitchSlider");
+
+    const payload = {
+      voice: voiceSelect ? voiceSelect.value : undefined,
+      rate: rateInput ? rateInput.value : undefined,
+      pitch: pitchInput ? pitchInput.value : undefined,
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch (err) {
+    console.warn("Could not save TTS settings:", err);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  loadSavedSettings();
+  ["voiceSelect", "rateInput", "rateSlider", "pitchInput", "pitchSlider"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener("change", saveCurrentSettings);
+      el.addEventListener("input", saveCurrentSettings);
+    }
+  });
+});
