@@ -9,6 +9,40 @@ const rateValue = document.getElementById("rateValue");
 const pitchRange = document.getElementById("pitchRange");
 const pitchValue = document.getElementById("pitchValue");
 const generateBtn = document.getElementById("generateBtn");
+const statusText = document.getElementById("statusText");
+let activeWakeupTimer = null;
+
+function startWakeupNotice() {
+  if (!statusText) return;
+  statusText.textContent = "កំពុងបំប្លែងទៅជាសំឡេង...";
+  if (activeWakeupTimer) clearTimeout(activeWakeupTimer);
+  activeWakeupTimer = setTimeout(() => {
+    statusText.textContent = "Server កំពុងដាស់ពី Sleep Mode (អាចចំណាយពេលប្រហែល ៣០–៥០ វិនាទីលើកដំបូង)...";
+  }, 4000);
+}
+
+function stopWakeupNotice(message = "") {
+  if (activeWakeupTimer) {
+    clearTimeout(activeWakeupTimer);
+    activeWakeupTimer = null;
+  }
+  if (statusText && message !== null) {
+    statusText.textContent = message;
+  }
+}
+
+async function fetchWithWakeupNotice(url, options) {
+  startWakeupNotice();
+  try {
+    const res = await fetch(url, options);
+    stopWakeupNotice(res.ok ? "បំប្លែងសំឡេងបានជោគជ័យ!" : "មានបញ្ហាពី Server សូមព្យាយាមម្តងទៀត។");
+    return res;
+  } catch (err) {
+    stopWakeupNotice("មិនអាចភ្ជាប់ទៅ Server បានទេ សូមព្យាយាមម្តងទៀត។");
+    throw err;
+  }
+}
+
 const sampleMathBtn = document.getElementById("sampleMathBtn");
 const sampleGreetBtn = document.getElementById("sampleGreetBtn");
 const clearTextBtn = document.getElementById("clearTextBtn");
@@ -65,7 +99,7 @@ generateBtn.addEventListener("click", async () => {
   statusMsg.textContent = "កំពុងបំប្លែងសំឡេង... សូមរង់ចាំបន្តិច។";
 
   try {
-    const response = await fetch(API_URL, {
+    const response = await fetchWithWakeupNotice(API_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
