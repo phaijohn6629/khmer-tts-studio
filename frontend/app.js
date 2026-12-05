@@ -9,6 +9,30 @@ const rateValue = document.getElementById("rateValue");
 const pitchRange = document.getElementById("pitchRange");
 const pitchValue = document.getElementById("pitchValue");
 const generateBtn = document.getElementById("generateBtn");
+const sampleMathBtn = document.getElementById("sampleMathBtn");
+const sampleGreetBtn = document.getElementById("sampleGreetBtn");
+const clearTextBtn = document.getElementById("clearTextBtn");
+
+if (sampleMathBtn && textInput && charCount) {
+  sampleMathBtn.addEventListener("click", () => {
+    textInput.value = "សួស្តីប្អូនៗ ថ្ងៃនេះយើងសិក្សាអំពីអនុគមន៍ និងក្រាហ្វគណិតវិទ្យា។";
+    charCount.textContent = `${textInput.value.length} / 5000 តួអក្សរ`;
+  });
+}
+
+if (sampleGreetBtn && textInput && charCount) {
+  sampleGreetBtn.addEventListener("click", () => {
+    textInput.value = "សូមស្វាគមន៍មកកាន់ Khmer TTS Studio សម្រាប់បំប្លែងអត្ថបទខ្មែរទៅជាសំឡេង។";
+    charCount.textContent = `${textInput.value.length} / 5000 តួអក្សរ`;
+  });
+}
+
+if (clearTextBtn && textInput && charCount) {
+  clearTextBtn.addEventListener("click", () => {
+    textInput.value = "";
+    charCount.textContent = "0 / 5000 តួអក្សរ";
+  });
+}
 const statusMsg = document.getElementById("statusMsg");
 const resultBox = document.getElementById("resultBox");
 const audioPlayer = document.getElementById("audioPlayer");
