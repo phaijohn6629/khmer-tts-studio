@@ -115,11 +115,34 @@ def number_to_khmer_words(num_str: str) -> str:
 def normalize_math_and_numbers(text: str) -> str:
     import re
     out = text
-    out = re.sub(r"([០-៩0-9]+)\s*/\s*([០-៩0-9]+)", lambda m: f"{number_to_khmer_words(m.group(1))} ភាគ {number_to_khmer_words(m.group(2))}", out)
-    out = re.sub(r"\^2(?![0-9០-៩])", " ការ៉េ", out)
-    out = re.sub(r"\^3(?![0-9០-៩])", " គូប", out)
-    out = re.sub(r"\^([០-៩0-9]+)", lambda m: f" ស្វ័យគុណ {number_to_khmer_words(m.group(1))}", out)
+    # ដាក់ចន្លោះរវាងលេខ និងអក្សរឡាតាំង (ឧទាហរណ៍ 2x -> 2 x)
+    out = re.sub(r"([០-៩0-9])([A-Za-z])", r"\1 \2", out)
+    out = re.sub(r"([A-Za-z])([០-៩0-9])", r"\1 \2", out)
+    # បំប្លែងប្រភាគមុនសញ្ញា / ទូទៅ
+    out = re.sub(
+        r"([០-៩0-9]+)\s*/\s*([០-៩0-9]+)",
+        lambda m: f" {number_to_khmer_words(m.group(1))} ភាគ {number_to_khmer_words(m.group(2))} ",
+        out,
+    )
+    # ស្វ័យគុណ
+    out = re.sub(r"\^2(?![0-9០-៩])", " ការ៉េ ", out)
+    out = re.sub(r"\^3(?![0-9០-៩])", " គូប ", out)
+    out = re.sub(
+        r"\^([០-៩0-9]+)",
+        lambda m: f" ស្វ័យគុណ {number_to_khmer_words(m.group(1))} ",
+        out,
+    )
+    # និមិត្តសញ្ញាគណិតវិទ្យា
     for sym, word in MATH_SYMBOLS:
-        out = out.replace(sym, word)
-    out = re.sub(r"[០-៩0-9]+(?:,[០-៩0-9]{3})*", lambda m: number_to_khmer_words(m.group(0)), out)
+        out = out.replace(sym, f" {word.strip()} ")
+    # បំប្លែងលេខទៅជាពាក្យខ្មែរ
+    out = re.sub(
+        r"[០-៩0-9]+(?:,[០-៩0-9]{3})*",
+        lambda m: f" {number_to_khmer_words(m.group(0))} ",
+        out,
+    )
+    # ប្តូរអថេរ x, y, z ឱ្យអានងាយស្រួលជាភាសាខ្មែរ
+    out = re.sub(r"\bx\b", "អ៊ិច", out)
+    out = re.sub(r"\by\b", "អ៊ីក្រិច", out)
+    out = re.sub(r"\bz\b", "ហ្សេដ", out)
     return re.sub(r"\s+", " ", out).strip()
