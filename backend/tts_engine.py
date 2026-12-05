@@ -1,5 +1,5 @@
 import edge_tts
-from text_processor import split_text_chunks
+from text_processor import normalize_math_and_numbers, split_text_chunks
 
 # បញ្ជីសំឡេងខ្មែរស្តង់ដារ
 KHMER_VOICES = {
@@ -23,7 +23,7 @@ async def synthesize_khmer_speech(
     - volume: កម្រិតឮ ឧ. '+0%', '+10%'
     """
     voice = KHMER_VOICES.get(voice_key, KHMER_VOICES["female"])
-    chunks = split_text_chunks(text, max_chars=800)
+    chunks = split_text_chunks(normalize_math_and_numbers(text, max_chars=800))
 
     if not chunks:
         raise ValueError("អត្ថបទមិនអាចទទេបានទេ។")
