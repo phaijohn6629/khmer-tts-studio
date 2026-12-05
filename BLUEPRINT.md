@@ -8,7 +8,7 @@
 
 ## 2. Phase Gate Workflow (ច្បាប់ដំណាក់កាល — ចប់ 100% ទើបឆ្លង)
 - [x] **Phase 1 (Current):** Core Engine (`text_processor.py`, `tts_engine.py`) តេស្តអត្ថបទខ្មែរខ្លី/វែង សំឡេងប្រុស/ស្រី និងល្បឿន ជោគជ័យ 100%។
-- [ ] **Phase 2:** Local Web App (`main.py` FastAPI + `frontend/` HTML/CSS/JS) ស្តាប់សាកល្បង និងទាញយក `.mp3` បានរលូន។
+- [x] **Phase 2:** Local Web App (`main.py` FastAPI + `frontend/` HTML/CSS/JS) ស្តាប់សាកល្បង និងទាញយក `.mp3` បានរលូន។
 - [x] **Phase 3:** Online Beta (Frontend លើ GitHub Pages + Backend លើ Render/HF Spaces + Rate Limiting)។
 - [ ] **Phase 4:** Commercial Upgrade (ប្តូរទៅ Azure Speech API + Firebase Auth/Firestore Credit System)។
 
