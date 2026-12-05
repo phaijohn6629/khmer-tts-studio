@@ -112,6 +112,47 @@ def number_to_khmer_words(num_str: str) -> str:
             out.append(_number_to_khmer_under_1000(chunk) + label)
     return " ".join(out)
 
+EXTRA_MATH_SYMBOLS = [
+    ("⇔", " សមមូលនឹង "),
+    ("⇒", " នាំឱ្យ "),
+    ("→", " ឆ្ពោះទៅរក "),
+    ("≠", " មិនស្មើ "),
+    ("≤", " តូចជាងឬស្មើ "),
+    ("≥", " ធំជាងឬស្មើ "),
+    ("≈", " ប្រហែលស្មើ "),
+    ("±", " បូកឬដក "),
+    ("∞", " អនន្ត "),
+    ("√", " ឫសការ៉េ "),
+    ("π", " ផៃ "),
+    ("Δ", " ដែលតា "),
+    ("∫", " អាំងតេក្រាល "),
+    ("∑", " ផលបូកស៊ីម៉ា "),
+    ("∉", " មិនមែនជាធាតុនៃ "),
+    ("∈", " ជាធាតុនៃ "),
+    ("⊂", " ជាសំណុំប្រភាគរងនៃ "),
+    ("∪", " ប្រជុំ "),
+    ("∩", " ប្រសព្វ "),
+    ("°", " ដឺក្រេ "),
+    ("%", " ភាគរយ "),
+    ("=", " ស្មើ "),
+    ("+", " បូក "),
+    ("−", " ដក "),
+    ("–", " ដក "),
+    ("-", " ដក "),
+    ("×", " គុណ "),
+    ("*", " គុណ "),
+    ("÷", " ចែក "),
+]
+
+MATH_FUNCTIONS = [
+    ("lim", " លីមីត "),
+    ("sin", " ស៊ីន "),
+    ("cos", " កូស "),
+    ("tan", " តង់សង់ "),
+    ("log", " ឡូការីត "),
+    ("ln", " ឡូការីតនេពែ "),
+]
+
 def normalize_math_and_numbers(text: str) -> str:
     import re
     out = text
@@ -124,6 +165,7 @@ def normalize_math_and_numbers(text: str) -> str:
         lambda m: f" {number_to_khmer_words(m.group(1))} ភាគ {number_to_khmer_words(m.group(2))} ",
         out,
     )
+    out = out.replace("/", " លើ ")
     # ស្វ័យគុណ
     out = re.sub(r"\^2(?![0-9០-៩])", " ការ៉េ ", out)
     out = re.sub(r"\^3(?![0-9០-៩])", " គូប ", out)
@@ -132,9 +174,12 @@ def normalize_math_and_numbers(text: str) -> str:
         lambda m: f" ស្វ័យគុណ {number_to_khmer_words(m.group(1))} ",
         out,
     )
+    # ពាក្យមុខងារគណិតវិទ្យា (ប្រើ word boundary)
+    for token, word in MATH_FUNCTIONS:
+        out = re.sub(rf"\b{re.escape(token)}\b", word, out, flags=re.IGNORECASE)
     # និមិត្តសញ្ញាគណិតវិទ្យា
-    for sym, word in MATH_SYMBOLS:
-        out = out.replace(sym, f" {word.strip()} ")
+    for sym, word in EXTRA_MATH_SYMBOLS:
+        out = out.replace(sym, word)
     # បំប្លែងលេខទៅជាពាក្យខ្មែរ
     out = re.sub(
         r"[០-៩0-9]+(?:,[០-៩0-9]{3})*",
