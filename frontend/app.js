@@ -1,5 +1,5 @@
 // ថ្ងៃក្រោយដាក់ Online គ្រាន់តែប្តូរ Link ខាងក្រោមនេះមួយបន្ទាត់គត់
-const API_URL = "http://127.0.0.1:8000/api/tts";
+const API_URL = "https://khmer-tts-studio.onrender.com/api/tts";
 
 const textInput = document.getElementById("textInput");
 const charCount = document.getElementById("charCount");
