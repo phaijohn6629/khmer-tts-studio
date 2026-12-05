@@ -57,3 +57,69 @@ def split_text_chunks(text: str, max_chars: int = 800) -> List[str]:
         chunks.append(current_chunk.strip())
 
     return chunks
+KHMER_DIGITS = str.maketrans("០១២៣៤៥៦៧៨៩", "0123456789")
+UNITS = ["", "មួយ", "ពីរ", "បី", "បួន", "ប្រាំ", "ប្រាំមួយ", "ប្រាំពីរ", "ប្រាំបី", "ប្រាំបួន"]
+
+MATH_SYMBOLS = [
+    ("≠", " មិនស្មើ "),
+    ("≤", " តូចជាងឬស្មើ "),
+    ("≥", " ធំជាងឬស្មើ "),
+    ("=", " ស្មើ "),
+    ("+", " បូក "),
+    ("−", " ដក "),
+    ("–", " ដក "),
+    ("-", " ដក "),
+    ("×", " គុណ "),
+    ("*", " គុណ "),
+    ("÷", " ចែក "),
+    ("/", " លើ "),
+]
+
+def _number_to_khmer_under_1000(n: int) -> str:
+    parts = []
+    hundreds, rem = divmod(n, 100)
+    if hundreds:
+        parts.append(UNITS[hundreds] + "រយ")
+    if rem >= 10:
+        tens, ones = divmod(rem, 10)
+        if tens == 1:
+            parts.append("ដប់" + UNITS[ones])
+        elif tens == 2:
+            parts.append("ម្ភៃ" + UNITS[ones])
+        else:
+            parts.append(UNITS[tens] + "សិប" + UNITS[ones])
+    elif rem > 0:
+        parts.append(UNITS[rem])
+    return "".join(parts)
+
+def number_to_khmer_words(num_str: str) -> str:
+    clean = num_str.translate(KHMER_DIGITS).replace(",", "")
+    if not clean.isdigit():
+        return num_str
+    n = int(clean)
+    if n == 0:
+        return "សូន្យ"
+    scales = [
+        (1_000_000_000, "ពាន់លាន"),
+        (1_000_000, "លាន"),
+        (1_000, "ពាន់"),
+        (1, ""),
+    ]
+    out = []
+    for value, label in scales:
+        chunk, n = divmod(n, value)
+        if chunk:
+            out.append(_number_to_khmer_under_1000(chunk) + label)
+    return " ".join(out)
+
+def normalize_math_and_numbers(text: str) -> str:
+    import re
+    out = text
+    out = re.sub(r"([០-៩0-9]+)\s*/\s*([០-៩0-9]+)", lambda m: f"{number_to_khmer_words(m.group(1))} ភាគ {number_to_khmer_words(m.group(2))}", out)
+    out = re.sub(r"\^2(?![0-9០-៩])", " ការ៉េ", out)
+    out = re.sub(r"\^3(?![0-9០-៩])", " គូប", out)
+    out = re.sub(r"\^([០-៩0-9]+)", lambda m: f" ស្វ័យគុណ {number_to_khmer_words(m.group(1))}", out)
+    for sym, word in MATH_SYMBOLS:
+        out = out.replace(sym, word)
+    out = re.sub(r"[០-៩0-9]+(?:,[០-៩0-9]{3})*", lambda m: number_to_khmer_words(m.group(0)), out)
+    return re.sub(r"\s+", " ", out).strip()
