@@ -153,20 +153,90 @@ MATH_FUNCTIONS = [
     ("ln", " ឡូការីតនេពែ "),
 ]
 
+EXTRA_MATH_SYMBOLS = [
+    ("⇔", " សមមូលនឹង "),
+    ("⇒", " នាំឱ្យ "),
+    ("→", " ឆ្ពោះទៅរក "),
+    ("≠", " មិនស្មើ "),
+    ("≤", " តូចជាងឬស្មើ "),
+    ("≥", " ធំជាងឬស្មើ "),
+    ("≈", " ប្រហែលស្មើ "),
+    ("±", " បូកឬដក "),
+    ("∞", " អនន្ត "),
+    ("√", " ឫសការ៉េ "),
+    ("π", " ផៃ "),
+    ("Δ", " ដែលតា "),
+    ("∫", " អាំងតេក្រាល "),
+    ("∑", " ផលបូកស៊ីម៉ា "),
+    ("∉", " មិនមែនជាធាតុនៃ "),
+    ("∈", " ជាធាតុនៃ "),
+    ("⊂", " ជាសំណុំប្រភាគរងនៃ "),
+    ("∪", " ប្រជុំ "),
+    ("∩", " ប្រសព្វ "),
+    ("°", " ដឺក្រេ "),
+    ("%", " ភាគរយ "),
+    ("=", " ស្មើ "),
+    ("+", " បូក "),
+    ("×", " គុណ "),
+    ("*", " គុណ "),
+    ("÷", " ចែក "),
+]
+
+MATH_FUNCTIONS = [
+    ("lim", " លីមីត "),
+    ("sin", " ស៊ីន "),
+    ("cos", " កូស "),
+    ("tan", " តង់សង់ "),
+    ("log", " ឡូការីត "),
+    ("ln", " ឡូការីតនេពែ "),
+]
+
+LETTER_SOUNDS = {
+    "A": "អេ",
+    "B": "ប៊ី",
+    "C": "ស៊ី",
+    "D": "ឌី",
+    "E": "អ៊ី",
+    "F": "អេហ្វ",
+    "G": "ជី",
+    "H": "អេច",
+    "I": "អាយ",
+    "J": "ជេ",
+    "K": "ខេ",
+}
+
+def _spell_letters(match) -> str:
+    word = match.group(0)
+    # កុំប៉ះពាល់ពាក្យមុខងារគណិតវិទ្យាដូចជា sin, cos, tan, log, ln, lim
+    if word.lower() in {"sin", "cos", "tan", "log", "ln", "lim"}:
+        return word
+    parts = [LETTER_SOUNDS.get(ch.upper(), ch.upper()) for ch in word]
+    return " " + " ".join(parts) + " "
+
 def normalize_math_and_numbers(text: str) -> str:
     import re
     out = text
-    # ដាក់ចន្លោះរវាងលេខ និងអក្សរឡាតាំង (ឧទាហរណ៍ 2x -> 2 x)
+
+    # ១. បំប្លែង "ថ្នាក់ទី ៧-១២" ឬ "ទី 7–12" ឱ្យអាន "ដល់" ជំនួស "ដក"
+    out = re.sub(
+        r"((?:ថ្នាក់ទី|ទី)\s*[០-៩0-9]+)\s*[-–−]\s*([០-៩0-9]+)",
+        r"\1 ដល់ \2",
+        out,
+    )
+
+    # ២. ដាក់ចន្លោះរវាងលេខ និងអក្សរឡាតាំង (ឧទាហរណ៍ 2x -> 2 x)
     out = re.sub(r"([០-៩0-9])([A-Za-z])", r"\1 \2", out)
     out = re.sub(r"([A-Za-z])([០-៩0-9])", r"\1 \2", out)
-    # បំប្លែងប្រភាគមុនសញ្ញា / ទូទៅ
+
+    # ៣. បំប្លែងប្រភាគ
     out = re.sub(
         r"([០-៩0-9]+)\s*/\s*([០-៩0-9]+)",
         lambda m: f" {number_to_khmer_words(m.group(1))} ភាគ {number_to_khmer_words(m.group(2))} ",
         out,
     )
     out = out.replace("/", " លើ ")
-    # ស្វ័យគុណ
+
+    # ៤. ស្វ័យគុណ
     out = re.sub(r"\^2(?![0-9០-៩])", " ការ៉េ ", out)
     out = re.sub(r"\^3(?![0-9០-៩])", " គូប ", out)
     out = re.sub(
@@ -174,20 +244,27 @@ def normalize_math_and_numbers(text: str) -> str:
         lambda m: f" ស្វ័យគុណ {number_to_khmer_words(m.group(1))} ",
         out,
     )
-    # ពាក្យមុខងារគណិតវិទ្យា (ប្រើ word boundary)
+
+    # ៥. ពាក្យមុខងារគណិតវិទ្យា
     for token, word in MATH_FUNCTIONS:
         out = re.sub(rf"\b{re.escape(token)}\b", word, out, flags=re.IGNORECASE)
-    # និមិត្តសញ្ញាគណិតវិទ្យា
+
+    # ៦. និមិត្តសញ្ញាគណិតវិទ្យា និងសញ្ញាដកធម្មតា
     for sym, word in EXTRA_MATH_SYMBOLS:
         out = out.replace(sym, word)
-    # បំប្លែងលេខទៅជាពាក្យខ្មែរ
+    out = re.sub(r"\s*[-–−]\s*", " ដក ", out)
+
+    # ៧. បំប្លែងលេខទៅជាពាក្យខ្មែរ
     out = re.sub(
         r"[០-៩0-9]+(?:,[០-៩0-9]{3})*",
         lambda m: f" {number_to_khmer_words(m.group(0))} ",
         out,
     )
-    # ប្តូរអថេរ x, y, z ឱ្យអានងាយស្រួលជាភាសាខ្មែរ
-    out = re.sub(r"\bx\b", "អ៊ិច", out)
-    out = re.sub(r"\by\b", "អ៊ីក្រិច", out)
-    out = re.sub(r"\bz\b", "ហ្សេដ", out)
+
+    # ៨. អថេរ x, y, z និងអក្សរ A-K (ទោល ឬជាប់គ្នាដូចជា ABC)
+    out = re.sub(r"\bx\b", " អ៊ិច ", out)
+    out = re.sub(r"\by\b", " អ៊ីក្រិច ", out)
+    out = re.sub(r"\bz\b", " ហ្សេដ ", out)
+    out = re.sub(r"\b[A-Ka-k]+\b", _spell_letters, out)
+
     return re.sub(r"\s+", " ", out).strip()
