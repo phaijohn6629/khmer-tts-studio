@@ -4,27 +4,39 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Khmer TTS Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <main class="container">
     <header>
-      <h1>Khmer TTS Studio</h1>
-      <p>បំប្លែងអត្ថបទភាសាខ្មែរទៅជាសំឡេង AI (ប្រុស / ស្រី)</p>
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 10v4M22 11.5v1"/></svg>
+        </span>
+        <h1>Khmer TTS Studio</h1>
+      </div>
+      <p class="subtitle">បំប្លែងអត្ថបទភាសាខ្មែរទៅជាសំឡេង AI (ប្រុស / ស្រី)</p>
     </header>
 
     <section class="card">
       <div class="field-header">
         <label for="textInput">បញ្ចូលអត្ថបទខ្មែរ</label>
-        <div class="sample-actions">
-  <button type="button" id="sampleMathBtn">គំរូមេរៀនគណិតវិទ្យា</button>
-  <button type="button" id="sampleGreetBtn">គំរូស្វាគមន៍</button>
-  <button type="button" id="clearTextBtn">សម្អាត</button>
-</div>
         <span id="charCount">0 / 5000 តួអក្សរ</span>
+      </div>
+      <div class="sample-actions">
+        <button type="button" id="sampleMathBtn">គំរូមេរៀនគណិតវិទ្យា</button>
+        <button type="button" id="sampleGreetBtn">គំរូស្វាគមន៍</button>
+        <button type="button" id="clearTextBtn">សម្អាត</button>
       </div>
       <textarea id="textInput" rows="7" maxlength="5000" placeholder="សូមវាយ ឬបិទភ្ជាប់អត្ថបទភាសាខ្មែរនៅទីនេះ..."></textarea>
 
+      <div class="controls-head">
+        <span>ការកំណត់សំឡេង</span>
+        <button type="button" id="resetSettingsBtn" class="btn-reset">កំណត់ឡើងវិញ</button>
+      </div>
       <div class="controls">
         <div class="control-group">
           <label for="voiceSelect">ជ្រើសរើសសំឡេង</label>
@@ -35,17 +47,20 @@
         </div>
 
         <div class="control-group">
-          <label for="rateRange">ល្បឿន៖ <strong id="rateValue">+0%</strong></label>
+          <label for="rateRange">ល្បឿន <strong id="rateValue" class="pill">+0%</strong></label>
           <input type="range" id="rateRange" min="-50" max="50" step="5" value="0" />
         </div>
 
         <div class="control-group">
-          <label for="pitchRange">កម្រិតសំឡេង៖ <strong id="pitchValue">+0Hz</strong></label>
+          <label for="pitchRange">កម្រិតសំឡេង <strong id="pitchValue" class="pill">+0Hz</strong></label>
           <input type="range" id="pitchRange" min="-20" max="20" step="2" value="0" />
         </div>
       </div>
 
-      <button id="generateBtn" class="btn-primary">បំប្លែងទៅជាសំឡេង</button>
+      <button id="generateBtn" class="btn-primary">
+        <svg class="icon-play" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+        <span>បំប្លែងទៅជាសំឡេង</span>
+      </button>
       <p id="statusText" aria-live="polite"></p>
       <p id="statusMsg" class="status"></p>
 

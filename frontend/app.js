@@ -168,6 +168,16 @@ function saveCurrentSettings() {
   }
 }
 
+const resetSettingsBtn = document.getElementById("resetSettingsBtn");
+if (resetSettingsBtn) {
+  resetSettingsBtn.addEventListener("click", () => {
+    rateRange.value = 0;
+    pitchRange.value = 0;
+    rateRange.dispatchEvent(new Event("input"));
+    pitchRange.dispatchEvent(new Event("input"));
+  });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   loadSavedSettings();
   [voiceSelect, rateRange, pitchRange].forEach((el) => {
