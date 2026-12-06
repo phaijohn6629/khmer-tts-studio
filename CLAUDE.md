@@ -64,5 +64,4 @@ uvicorn main:app --reload --port 8000
 
 ## Known Issues
 
-- `app.js` saves and restores settings using IDs `rateInput`/`rateSlider` and `pitchInput`/`pitchSlider`, but the HTML uses `rateRange`/`pitchRange`, so only the voice choice persists.
 - `MATH_SYMBOLS` in `text_processor.py` is unused; the lexicon's `MOEYS_MATH_SYMBOLS` is the live list.

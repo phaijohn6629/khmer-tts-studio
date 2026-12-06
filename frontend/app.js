@@ -138,22 +138,17 @@ function loadSavedSettings() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const saved = JSON.parse(raw);
-    const voiceSelect = document.getElementById("voiceSelect");
-    const rateInput = document.getElementById("rateInput") || document.getElementById("rateSlider");
-    const pitchInput = document.getElementById("pitchInput") || document.getElementById("pitchSlider");
-    const rateValue = document.getElementById("rateValue");
-    const pitchValue = document.getElementById("pitchValue");
 
-    if (saved.voice && voiceSelect) {
+    if (saved.voice) {
       voiceSelect.value = saved.voice;
     }
-    if (saved.rate !== undefined && rateInput) {
-      rateInput.value = saved.rate;
-      if (rateValue) rateValue.textContent = saved.rate;
+    if (saved.rate !== undefined) {
+      rateRange.value = saved.rate;
+      rateValue.textContent = formatSigned(rateRange.value, "%");
     }
-    if (saved.pitch !== undefined && pitchInput) {
-      pitchInput.value = saved.pitch;
-      if (pitchValue) pitchValue.textContent = saved.pitch;
+    if (saved.pitch !== undefined) {
+      pitchRange.value = saved.pitch;
+      pitchValue.textContent = formatSigned(pitchRange.value, "Hz");
     }
   } catch (err) {
     console.warn("Could not load saved TTS settings:", err);
@@ -162,14 +157,10 @@ function loadSavedSettings() {
 
 function saveCurrentSettings() {
   try {
-    const voiceSelect = document.getElementById("voiceSelect");
-    const rateInput = document.getElementById("rateInput") || document.getElementById("rateSlider");
-    const pitchInput = document.getElementById("pitchInput") || document.getElementById("pitchSlider");
-
     const payload = {
-      voice: voiceSelect ? voiceSelect.value : undefined,
-      rate: rateInput ? rateInput.value : undefined,
-      pitch: pitchInput ? pitchInput.value : undefined,
+      voice: voiceSelect.value,
+      rate: rateRange.value,
+      pitch: pitchRange.value,
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch (err) {
@@ -179,11 +170,8 @@ function saveCurrentSettings() {
 
 document.addEventListener("DOMContentLoaded", () => {
   loadSavedSettings();
-  ["voiceSelect", "rateInput", "rateSlider", "pitchInput", "pitchSlider"].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.addEventListener("change", saveCurrentSettings);
-      el.addEventListener("input", saveCurrentSettings);
-    }
+  [voiceSelect, rateRange, pitchRange].forEach((el) => {
+    el.addEventListener("change", saveCurrentSettings);
+    el.addEventListener("input", saveCurrentSettings);
   });
 });
