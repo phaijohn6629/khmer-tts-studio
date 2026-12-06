@@ -6,69 +6,98 @@
   <title>Khmer TTS Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800&family=Battambang:wght@400;700&family=Moul&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main class="container">
-    <header>
+  <nav class="topbar">
+    <div class="topbar-inner">
       <div class="brand">
         <span class="brand-badge" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 10v4M22 11.5v1"/></svg>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 10v4M22 11.5v1"/></svg>
         </span>
         <h1>Khmer TTS Studio</h1>
       </div>
-      <p class="subtitle">បំប្លែងអត្ថបទភាសាខ្មែរទៅជាសំឡេង AI (ប្រុស / ស្រី)</p>
-    </header>
+      <span class="status-pill"><i class="dot" aria-hidden="true"></i>AI Voice Studio • ឥតគិតថ្លៃ</span>
+    </div>
+  </nav>
 
-    <section class="card">
-      <div class="field-header">
-        <label for="textInput">បញ្ចូលអត្ថបទខ្មែរ</label>
+  <main class="studio">
+    <!-- ជួរឈរឆ្វេង៖ កម្មវិធីនិពន្ធអត្ថបទ -->
+    <section class="card editor-card">
+      <div class="card-head">
+        <label for="textInput" class="card-title">បញ្ចូលអត្ថបទខ្មែរ</label>
+        <div class="sample-actions">
+          <button type="button" id="sampleMathBtn" class="pill-btn">គំរូមេរៀនគណិតវិទ្យា</button>
+          <button type="button" id="sampleGreetBtn" class="pill-btn">គំរូស្វាគមន៍</button>
+          <button type="button" id="clearTextBtn" class="ghost-btn">សម្អាត</button>
+        </div>
+      </div>
+      <textarea id="textInput" rows="10" maxlength="5000" placeholder="សូមវាយ ឬបិទភ្ជាប់អត្ថបទភាសាខ្មែរនៅទីនេះ..."></textarea>
+      <div class="editor-status">
         <span id="charCount">0 / 5000 តួអក្សរ</span>
-      </div>
-      <div class="sample-actions">
-        <button type="button" id="sampleMathBtn">គំរូមេរៀនគណិតវិទ្យា</button>
-        <button type="button" id="sampleGreetBtn">គំរូស្វាគមន៍</button>
-        <button type="button" id="clearTextBtn">សម្អាត</button>
-      </div>
-      <textarea id="textInput" rows="7" maxlength="5000" placeholder="សូមវាយ ឬបិទភ្ជាប់អត្ថបទភាសាខ្មែរនៅទីនេះ..."></textarea>
-
-      <div class="controls-head">
-        <span>ការកំណត់សំឡេង</span>
-        <button type="button" id="resetSettingsBtn" class="btn-reset">កំណត់ឡើងវិញ</button>
-      </div>
-      <div class="controls">
-        <div class="control-group">
-          <label for="voiceSelect">ជ្រើសរើសសំឡេង</label>
-          <select id="voiceSelect">
-            <option value="female">ស្រី (ស្រីមុំ - Sreymom)</option>
-            <option value="male">ប្រុស (ពិសិដ្ឋ - Piseth)</option>
-          </select>
-        </div>
-
-        <div class="control-group">
-          <label for="rateRange">ល្បឿន <strong id="rateValue" class="pill">+0%</strong></label>
-          <input type="range" id="rateRange" min="-50" max="50" step="5" value="0" />
-        </div>
-
-        <div class="control-group">
-          <label for="pitchRange">កម្រិតសំឡេង <strong id="pitchValue" class="pill">+0Hz</strong></label>
-          <input type="range" id="pitchRange" min="-20" max="20" step="2" value="0" />
-        </div>
-      </div>
-
-      <button id="generateBtn" class="btn-primary">
-        <svg class="icon-play" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
-        <span>បំប្លែងទៅជាសំឡេង</span>
-      </button>
-      <p id="statusText" aria-live="polite"></p>
-      <p id="statusMsg" class="status"></p>
-
-      <div id="resultBox" class="result-box hidden">
-        <audio id="audioPlayer" controls></audio>
-        <a id="downloadLink" class="btn-secondary" download="khmer_tts.mp3">ទាញយកឯកសារ MP3</a>
+        <span class="tip">៖ ឈប់ខ្លី • ។ ឈប់មធ្យម • ចុះបន្ទាត់ ឈប់វែង</span>
       </div>
     </section>
+
+    <!-- ជួរឈរស្តាំ៖ សំឡេង និងការគ្រប់គ្រង -->
+    <aside class="side">
+      <section class="card panel">
+        <div class="panel-title">ជ្រើសរើសសំឡេង</div>
+        <select id="voiceSelect" class="visually-hidden" tabindex="-1" aria-hidden="true">
+          <option value="female">ស្រី (ស្រីមុំ - Sreymom)</option>
+          <option value="male">ប្រុស (ពិសិដ្ឋ - Piseth)</option>
+        </select>
+        <div class="voice-cards" role="radiogroup" aria-label="ជ្រើសរើសសំឡេង">
+          <button type="button" class="voice-card" data-voice="female" role="radio" aria-checked="false">
+            <span class="avatar avatar-female" aria-hidden="true">ស</span>
+            <span class="voice-info">
+              <strong>ស្រីមុំ (Sreymom)</strong>
+              <small>សំឡេងស្រី • ច្បាស់ ទន់ភ្លន់</small>
+            </span>
+            <span class="check" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19 7"/></svg></span>
+          </button>
+          <button type="button" class="voice-card" data-voice="male" role="radio" aria-checked="false">
+            <span class="avatar avatar-male" aria-hidden="true">ព</span>
+            <span class="voice-info">
+              <strong>ពិសិដ្ឋ (Piseth)</strong>
+              <small>សំឡេងប្រុស • ធ្ងន់ ម៉ឺងម៉ាត់</small>
+            </span>
+            <span class="check" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19 7"/></svg></span>
+          </button>
+        </div>
+
+        <div class="controls-head">
+          <span class="panel-title">ការកំណត់សំឡេង</span>
+          <button type="button" id="resetSettingsBtn" class="ghost-btn">កំណត់ឡើងវិញ</button>
+        </div>
+        <div class="control-group">
+          <label for="rateRange"><span>ល្បឿន</span><strong id="rateValue" class="pill">+0%</strong></label>
+          <input type="range" id="rateRange" min="-50" max="50" step="5" value="0" />
+        </div>
+        <div class="control-group">
+          <label for="pitchRange"><span>កម្រិតសំឡេង</span><strong id="pitchValue" class="pill">+0Hz</strong></label>
+          <input type="range" id="pitchRange" min="-20" max="20" step="2" value="0" />
+        </div>
+
+        <button id="generateBtn" class="btn-primary">
+          <svg class="icon-play" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+          <span class="spinner" aria-hidden="true"></span>
+          <span>បំប្លែងទៅជាសំឡេង</span>
+        </button>
+        <p id="statusText" aria-live="polite"></p>
+        <p id="statusMsg" class="status"></p>
+      </section>
+
+      <section id="resultBox" class="card panel result-box hidden">
+        <div class="panel-title">លទ្ធផលសំឡេង</div>
+        <audio id="audioPlayer" controls></audio>
+        <a id="downloadLink" class="btn-secondary" download="khmer_tts.mp3">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>
+          ទាញយកឯកសារ MP3
+        </a>
+      </section>
+    </aside>
   </main>
 
   <script src="app.js"></script>

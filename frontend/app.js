@@ -96,6 +96,7 @@ generateBtn.addEventListener("click", async () => {
   }
 
   generateBtn.disabled = true;
+  generateBtn.classList.add("loading");
   statusMsg.textContent = "កំពុងបំប្លែងសំឡេង... សូមរង់ចាំបន្តិច។";
 
   try {
@@ -128,6 +129,7 @@ generateBtn.addEventListener("click", async () => {
     statusMsg.textContent = `កំហុស៖ ${error.message}`;
   } finally {
     generateBtn.disabled = false;
+    generateBtn.classList.remove("loading");
   }
 });
 
@@ -178,8 +180,28 @@ if (resetSettingsBtn) {
   });
 }
 
+// កាតសំឡេង ធ្វើសមកាលកម្មជាមួយ #voiceSelect
+const voiceCards = document.querySelectorAll(".voice-card");
+
+function syncVoiceCards() {
+  voiceCards.forEach((card) => {
+    const on = card.dataset.voice === voiceSelect.value;
+    card.classList.toggle("active", on);
+    card.setAttribute("aria-checked", on ? "true" : "false");
+  });
+}
+
+voiceCards.forEach((card) => {
+  card.addEventListener("click", () => {
+    voiceSelect.value = card.dataset.voice;
+    voiceSelect.dispatchEvent(new Event("change"));
+  });
+});
+
 document.addEventListener("DOMContentLoaded", () => {
   loadSavedSettings();
+  syncVoiceCards();
+  voiceSelect.addEventListener("change", syncVoiceCards);
   [voiceSelect, rateRange, pitchRange].forEach((el) => {
     el.addEventListener("change", saveCurrentSettings);
     el.addEventListener("input", saveCurrentSettings);
