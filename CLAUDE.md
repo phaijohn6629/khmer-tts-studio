@@ -13,7 +13,7 @@ Khmer text-to-speech web app aimed at math teaching. See `BLUEPRINT.md` for the 
 - `tts_engine.py` — the **only** file that touches the TTS engine. Voices: `km-KH-PisethNeural` (male), `km-KH-SreymomNeural` (female).
 - `text_processor.py` — `normalize_math_and_numbers()`, `clean_khmer_text()`, `split_text_chunks()` (800 chars).
 - `khmer_math_lexicon.py` — vocabulary data only (symbols, functions, units, abbreviations, A–Z sounds, classroom phrases, prosody connectors).
-- Pipeline: `main.py` → `tts_engine.py` → normalize → chunk → edge-tts.
+- Pipeline: `main.py` → `tts_engine.py` → normalize → pause segments → chunk → edge-tts → join with silence.
 - `frontend/app.js` calls the Render URL in `API_URL`. Render may take ~30–50 s to wake from sleep.
 
 ## 2. Coding Standards
@@ -38,7 +38,7 @@ Khmer text-to-speech web app aimed at math teaching. See `BLUEPRINT.md` for the 
 - `។ល។` is an abbreviation, not two boundaries.
 - Keep classroom phrasing natural (`CLASSROOM_EXPRESSIONS`, `PROSODY_CONNECTORS`).
 
-**Current gap:** real silence is not implemented yet. Pauses rely on punctuation and inserted commas, and `normalize_math_and_numbers()` collapses newlines into spaces, so newline boundaries are lost.
+Pause lengths live in `text_processor.py`: paragraph 600 ms, `។ ? !` or newline 400 ms, `៖` 250 ms. `normalize_math_and_numbers()` must keep newlines (use `[^\S\n]` rather than `\s` in regexes that consume whitespace). `tts_engine.py` trims edge-tts's own clip padding using word timings and fills with silent MP3 frames (24 kHz, 48 kbps mono).
 
 ## 5. Verification Rule
 
@@ -61,7 +61,3 @@ uvicorn main:app --reload --port 8000
 
 - Frontend: `python3 -m http.server 5500 -d frontend` from the project root. To test against the local backend, point `API_URL` in `app.js` to `http://127.0.0.1:8000/api/tts`, and restore the Render URL before committing.
 - For lexicon or regex changes, check the normalized text for the new case and for existing math, decimals, units, and grade ranges.
-
-## Known Issues
-
-- `MATH_SYMBOLS` in `text_processor.py` is unused; the lexicon's `MOEYS_MATH_SYMBOLS` is the live list.

@@ -1,5 +1,10 @@
 import re
-from typing import List
+from typing import List, Tuple
+
+# រយៈពេលផ្អាក (មិល្លីវិនាទី)
+PARAGRAPH_PAUSE_MS = 600  # កថាខណ្ឌថ្មី (\n\n)
+SENTENCE_PAUSE_MS = 400  # ។ ? ! ឬចុះបន្ទាត់
+COLON_PAUSE_MS = 250  # ៖
 
 
 def clean_khmer_text(text: str) -> str:
@@ -10,9 +15,45 @@ def clean_khmer_text(text: str) -> str:
     text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
     # បង្រួមចន្លោះដកឃ្លាច្រើនឱ្យនៅសល់តែមួយ
     text = re.sub(r"[ \t]+", " ", text)
-    # បង្រួមការចុះបន្ទាត់ច្រើនជួរឱ្យនៅសល់ត្រឹម ១ ជួរ
-    text = re.sub(r"\n{2,}", "\n", text)
+    # រក្សាការបំបែកកថាខណ្ឌ ហើយបង្រួមបន្ទាត់ទទេច្រើនជួរឱ្យនៅសល់ត្រឹម ១
+    text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
+
+
+def split_pause_segments(text: str) -> List[Tuple[str, int]]:
+    """
+    បំបែកអត្ថបទ (ដែលបាន normalize រួច) ជាកំណាត់ៗ ព្រមទាំងរយៈពេលផ្អាកបន្ទាប់ពីកំណាត់នីមួយៗ។
+    កំណាត់ចុងក្រោយមានរយៈពេលផ្អាក 0។
+    """
+    parts = re.split(r"([។?!៖\n][។?!៖\s]*)", clean_khmer_text(text))
+    segments: List[Tuple[str, int]] = []
+
+    for i in range(0, len(parts), 2):
+        delimiter = parts[i + 1] if i + 1 < len(parts) else ""
+
+        if delimiter.count("\n") >= 2:
+            pause = PARAGRAPH_PAUSE_MS
+        elif re.search(r"[។?!\n]", delimiter):
+            pause = SENTENCE_PAUSE_MS
+        elif delimiter:
+            pause = COLON_PAUSE_MS
+        else:
+            pause = 0
+
+        # រក្សាសញ្ញាវណ្ណយុត្តិ ដើម្បីឱ្យសំឡេងឡើងចុះត្រឹមត្រូវ
+        segment = (parts[i] + re.sub(r"\s+", "", delimiter)).strip()
+
+        # កំណាត់ដែលគ្មានពាក្យអាចអានបាន មិនត្រូវផ្ញើទៅ TTS ទេ
+        if re.search(r"[^\W_]", segment):
+            segments.append((segment, pause))
+        elif segments:
+            previous, previous_pause = segments[-1]
+            segments[-1] = (previous, max(previous_pause, pause))
+
+    if segments:
+        segments[-1] = (segments[-1][0], 0)
+
+    return segments
 
 
 def split_text_chunks(text: str, max_chars: int = 800) -> List[str]:
@@ -59,21 +100,6 @@ def split_text_chunks(text: str, max_chars: int = 800) -> List[str]:
     return chunks
 KHMER_DIGITS = str.maketrans("០១២៣៤៥៦៧៨៩", "0123456789")
 UNITS = ["", "មួយ", "ពីរ", "បី", "បួន", "ប្រាំ", "ប្រាំមួយ", "ប្រាំពីរ", "ប្រាំបី", "ប្រាំបួន"]
-
-MATH_SYMBOLS = [
-    ("≠", " មិនស្មើ "),
-    ("≤", " តូចជាងឬស្មើ "),
-    ("≥", " ធំជាងឬស្មើ "),
-    ("=", " ស្មើ "),
-    ("+", " បូក "),
-    ("−", " ដក "),
-    ("–", " ដក "),
-    ("-", " ដក "),
-    ("×", " គុណ "),
-    ("*", " គុណ "),
-    ("÷", " ចែក "),
-    ("/", " លើ "),
-]
 
 def _number_to_khmer_under_1000(n: int) -> str:
     parts = []
@@ -147,8 +173,7 @@ def _decimal_to_khmer(match) -> str:
     return f" {whole_words} ក្បៀស {frac_words} "
 
 def normalize_math_and_numbers(text: str) -> str:
-    import re
-    out = text
+    out = text.replace("\r\n", "\n").replace("\r", "\n")
 
     for abbr, full in KHMER_ABBREVIATIONS:
         out = out.replace(abbr, full)
@@ -157,7 +182,7 @@ def normalize_math_and_numbers(text: str) -> str:
         out = out.replace(expr, spoken)
 
     out = re.sub(
-        r"((?:ថ្នាក់ទី|ទី|ជំពូកទី|មេរៀនទី|លំហាត់ទី)\s*[០-៩0-9]+)\s*[-–−]\s*([០-៩0-9]+)",
+        r"((?:ថ្នាក់ទី|ទី|ជំពូកទី|មេរៀនទី|លំហាត់ទី)\s*[០-៩0-9]+)[^\S\n]*[-–−][^\S\n]*([០-៩0-9]+)",
         r"\1 ដល់ \2",
         out,
     )
@@ -173,7 +198,7 @@ def normalize_math_and_numbers(text: str) -> str:
     out = re.sub(r"([០-៩0-9A-Za-z])!", r"\1 ហ្វាក់តូរីយ៉ែល ", out)
     out = re.sub(r"\|([^|]+)\|", r" តម្លៃដាច់ខាតនៃ \1 ", out)
 
-    out = re.sub(r"\bdy\s*/\s*dx\b", " ដេ អ៊ីក្រិច លើ ដេ អ៊ិច ", out)
+    out = re.sub(r"\bdy[^\S\n]*/[^\S\n]*dx\b", " ដេ អ៊ីក្រិច លើ ដេ អ៊ិច ", out)
     out = re.sub(r"\bdx\b", " ដេ អ៊ិច ", out)
     out = re.sub(r"\bdy\b", " ដេ អ៊ីក្រិច ", out)
     out = re.sub(r"\bdt\b", " ដេ តេ ", out)
@@ -189,7 +214,7 @@ def normalize_math_and_numbers(text: str) -> str:
 
     out = re.sub(r"([០-៩0-9]+)[.,]([០-៩0-9]+)", _decimal_to_khmer, out)
     out = re.sub(
-        r"([០-៩0-9]+)\s*/\s*([០-៩0-9]+)",
+        r"([០-៩0-9]+)[^\S\n]*/[^\S\n]*([០-៩0-9]+)",
         lambda m: f" {number_to_khmer_words(m.group(1))} ភាគ {number_to_khmer_words(m.group(2))} ",
         out,
     )
@@ -208,7 +233,7 @@ def normalize_math_and_numbers(text: str) -> str:
         out = re.sub(rf"\b{re.escape(token)}\b", word, out, flags=re.IGNORECASE)
     for sym, word in MOEYS_MATH_SYMBOLS:
         out = out.replace(sym, word)
-    out = re.sub(r"\s*[-–−]\s*", " ដក ", out)
+    out = re.sub(r"[^\S\n]*[-–−][^\S\n]*", " ដក ", out)
 
     out = re.sub(
         r"[០-៩0-9]+(?:,[០-៩0-9]{3})*",
@@ -224,4 +249,9 @@ def normalize_math_and_numbers(text: str) -> str:
     out = out.replace("៖", "៖ ")
     out = out.replace("។", "។ ")
 
-    return re.sub(r"\s+", " ", out).strip()
+    # បង្រួមដកឃ្លា ប៉ុន្តែរក្សាការចុះបន្ទាត់ (\n) និងកថាខណ្ឌ (\n\n)
+    out = re.sub(r"[^\S\n]+", " ", out)
+    out = re.sub(r" ?\n ?", "\n", out)
+    out = re.sub(r"(?m)^[ ,]+", "", out)
+    out = re.sub(r"\n{3,}", "\n\n", out)
+    return out.strip()
