@@ -140,8 +140,12 @@ def number_to_khmer_words(num_str: str) -> str:
 
 from khmer_math_lexicon import (
     CLASSROOM_EXPRESSIONS,
+    DERIVATIVE_PRIMES,
+    FRACTION_WORD,
+    FUNCTION_NAME_LETTERS,
+    FUNCTION_OF,
     KHMER_ABBREVIATIONS,
-    LETTER_SOUNDS,
+    MATH_LETTER_SOUNDS,
     MOEYS_MATH_FUNCTIONS,
     MOEYS_MATH_SYMBOLS,
     MOEYS_NUMBER_SETS,
@@ -154,14 +158,45 @@ RESERVED_WORDS = {
     "log", "ln", "lim", "exp", "det", "mod",
     "km", "dm", "cm", "mm", "kg", "mg",
     "dx", "dy", "dz", "dt", "vec", "ok",
+    "sqrt", "max", "min",
 }
 
-def _spell_letters(match) -> str:
-    word = match.group(0)
-    if word.lower() in RESERVED_WORDS:
-        return word
-    parts = [LETTER_SOUNDS.get(ch.upper(), ch.upper()) for ch in word]
-    return " " + " ".join(parts) + " "
+# អក្សរឡាតាំងមួយតួឯកឯង (អថេរគណិត) ដែលមិនជាប់នឹងអក្សរឡាតាំងផ្សេង ឬអក្សរកាត់ភាសាអង់គ្លេស (I'm, don't)
+_SINGLE_LETTER = re.compile(r"(?<![A-Za-z'’])[A-Za-z](?![A-Za-z]|['’][A-Za-z])")
+
+# ឈ្មោះអនុគមន៍មួយអក្សរ + សញ្ញាភ្លឺ (ស្រេចចិត្ត) + ( អាគុយម៉ង់ ដែលគ្មានអក្សរខ្មែរ )
+_FUNCTION_CALL = re.compile(
+    rf"(?<![A-Za-z'’])([{FUNCTION_NAME_LETTERS}])('{{0,3}}|’{{0,3}}|′|″|‴)\(([^()\nក-៿]+)\)"
+)
+
+# ស្លាកធរណីមាត្រ ឧ. △ABC, ∠ABC (ត្រូវអានជាអក្សរម្តងមួយៗ)
+_GEOMETRY_LABEL = re.compile(r"([△∠])[^\S\n]*([A-Za-z]{2,4})\b")
+
+
+def _letter_sound(ch: str) -> str:
+    return MATH_LETTER_SOUNDS.get(ch.lower(), ch)
+
+
+def _single_letter_to_khmer(match) -> str:
+    return f" {_letter_sound(match.group(0))} "
+
+
+def _geometry_label_to_khmer(match) -> str:
+    label = match.group(2)
+    if label.lower() in RESERVED_WORDS:
+        return match.group(0)
+    return f"{match.group(1)} " + " ".join(_letter_sound(ch) for ch in label) + " "
+
+
+def _function_call_to_khmer(match) -> str:
+    """f(a) → 'អែហ្វ នៃ a', f'(a) → 'អែហ្វ ព្រីម នៃ a' (អាគុយម៉ង់ត្រូវបានបកប្រែបន្តដោយជំហានក្រោយ)។"""
+    name, primes, arg = match.group(1), match.group(2), match.group(3)
+    prime_count = 2 if primes == "″" else 3 if primes == "‴" else len(primes)
+    parts = [_letter_sound(name)]
+    if prime_count:
+        parts.append(DERIVATIVE_PRIMES[prime_count])
+    parts.append(FUNCTION_OF)
+    return f" {' '.join(parts)} {arg} "
 
 def _decimal_to_khmer(match) -> str:
     whole, frac = match.group(1), match.group(2)
@@ -187,21 +222,27 @@ def normalize_math_and_numbers(text: str) -> str:
         out,
     )
 
+    # សញ្ញាវាយផ្ទាល់ក្នុង ASCII → សញ្ញាគណិតវិទ្យា (ត្រូវធ្វើមុនសញ្ញា "-" ត្រូវបានអានជា "ដក")
+    out = out.replace("->", "→").replace("=>", "⇒").replace("<=", "≤").replace(">=", "≥")
+
+    # ញែកលេខពីអក្សរ (2x → 2 x) មុនដំណើរការអនុគមន៍ និងឯកតា
+    out = re.sub(r"([០-៩0-9])([A-Za-z])", r"\1 \2", out)
+    out = re.sub(r"([A-Za-z])([០-៩0-9])", r"\1 \2", out)
+
     out = re.sub(r"\bvec\s*\(\s*([A-Za-z]+)\s*\)", r" វ៉ិចទ័រ \1 ", out, flags=re.IGNORECASE)
     out = re.sub(r"\bP\s*\(\s*([A-Z])\s*\)", r" ប្រូបាប៊ីលីតេនៃ \1 ", out)
-    out = re.sub(r"\bf''\s*\(\s*x\s*\)", " អែហ្វ សឺកុង នៃ អ៊ិច ", out, flags=re.IGNORECASE)
-    out = re.sub(r"\bf'\s*\(\s*x\s*\)", " អែហ្វ ព្រីម នៃ អ៊ិច ", out, flags=re.IGNORECASE)
-    out = re.sub(r"\bf\s*\(\s*x\s*\)", " អែហ្វ នៃ អ៊ិច ", out, flags=re.IGNORECASE)
-    out = re.sub(r"\bg'\s*\(\s*x\s*\)", " ហ្សេ ព្រីម នៃ អ៊ិច ", out, flags=re.IGNORECASE)
-    out = re.sub(r"\bg\s*\(\s*x\s*\)", " ហ្សេ នៃ អ៊ិច ", out, flags=re.IGNORECASE)
+    # អនុគមន៍ទូទៅ f(a), g(x), h(t), P(x), u(n) និងដេរីវេ f'(a), f''(x)
+    out = _FUNCTION_CALL.sub(_function_call_to_khmer, out)
 
     out = re.sub(r"([០-៩0-9A-Za-z])!", r"\1 ហ្វាក់តូរីយ៉ែល ", out)
     out = re.sub(r"\|([^|]+)\|", r" តម្លៃដាច់ខាតនៃ \1 ", out)
 
-    out = re.sub(r"\bdy[^\S\n]*/[^\S\n]*dx\b", " ដេ អ៊ីក្រិច លើ ដេ អ៊ិច ", out)
-    out = re.sub(r"\bdx\b", " ដេ អ៊ិច ", out)
-    out = re.sub(r"\bdy\b", " ដេ អ៊ីក្រិច ", out)
-    out = re.sub(r"\bdt\b", " ដេ តេ ", out)
+    out = re.sub(
+        r"\bd([xyzt])[^\S\n]*/[^\S\n]*d([xyzt])\b",
+        lambda m: f" ដេ {_letter_sound(m.group(1))} {FRACTION_WORD} ដេ {_letter_sound(m.group(2))} ",
+        out,
+    )
+    out = re.sub(r"\bd([xyzt])\b", lambda m: f" ដេ {_letter_sound(m.group(1))} ", out)
 
     for unit, kh_unit in MOEYS_UNITS:
         out = re.sub(rf"(?<=[០-៩0-9\s]){re.escape(unit)}\b", kh_unit, out)
@@ -209,26 +250,33 @@ def normalize_math_and_numbers(text: str) -> str:
     for sym, word in MOEYS_NUMBER_SETS:
         out = out.replace(sym, word)
 
-    out = re.sub(r"([០-៩0-9])([A-Za-z])", r"\1 \2", out)
-    out = re.sub(r"([A-Za-z])([០-៩0-9])", r"\1 \2", out)
-
-    out = re.sub(r"([០-៩0-9]+)[.,]([០-៩0-9]+)", _decimal_to_khmer, out)
+    # សញ្ញាក្បៀសបំបែកខ្ទង់ពាន់ (1,000 / 25,000) ជាចំនួនគត់ មិនមែនទសភាគ ហើយ 3,5 នៅតែជាទសភាគ
     out = re.sub(
-        r"([០-៩0-9]+)[^\S\n]*/[^\S\n]*([០-៩0-9]+)",
-        lambda m: f" {number_to_khmer_words(m.group(1))} ភាគ {number_to_khmer_words(m.group(2))} ",
+        r"(?<![០-៩0-9.,])[០-៩0-9]{1,3}(?:,[០-៩0-9]{3})+(?![០-៩0-9]|,[០-៩0-9])",
+        lambda m: m.group(0).replace(",", ""),
         out,
     )
-    out = out.replace("/", " លើ ")
+    out = re.sub(r"([០-៩0-9]+)[.,]([០-៩0-9]+)", _decimal_to_khmer, out)
+    # ប្រភាគ៖ 1/2 → "មួយ លើ ពីរ", a/b → "អា លើ បេ"
+    # ប្រសិនបើភាគយក ឬភាគបែងមានវង់ក្រចក ត្រូវដាក់ក្បៀសដើម្បីឱ្យឮការដាក់ក្រុម៖ (x-1)/(x+1)
+    out = re.sub(
+        r"(?<=\))[^\S\n]*/[^\S\n]*|[^\S\n]*/[^\S\n]*(?=\()",
+        f" , {FRACTION_WORD} , ",
+        out,
+    )
+    out = out.replace("/", f" {FRACTION_WORD} ")
 
     out = re.sub(r"\^2(?![0-9០-៩])", " ការ៉េ ", out)
-    out = re.sub(r"\^3(?![0-9០-៩])", " គូប ", out)
+    out = re.sub(r"\^3(?![0-9០-៩])", " គីប ", out)
     out = re.sub(
         r"\^([០-៩0-9]+)",
         lambda m: f" ស្វ័យគុណ {number_to_khmer_words(m.group(1))} ",
         out,
     )
+    out = re.sub(r"\^\{([^{}\n]*)\}", r" ស្វ័យគុណ \1 ", out)
     out = re.sub(r"\^([A-Za-z])", r" ស្វ័យគុណ \1 ", out)
 
+    out = _GEOMETRY_LABEL.sub(_geometry_label_to_khmer, out)
     for token, word in MOEYS_MATH_FUNCTIONS:
         out = re.sub(rf"\b{re.escape(token)}\b", word, out, flags=re.IGNORECASE)
     for sym, word in MOEYS_MATH_SYMBOLS:
@@ -241,7 +289,8 @@ def normalize_math_and_numbers(text: str) -> str:
         out,
     )
 
-    out = re.sub(r"\b[A-Za-z]+\b", _spell_letters, out)
+    # អថេរគណិតវិទ្យាមួយអក្សរ (x, a, n ...) ប៉ុណ្ណោះ។ ពាក្យអង់គ្លេសច្រើនអក្សរ (Studio, AI, TTS) ត្រូវរក្សាដដែល
+    out = _SINGLE_LETTER.sub(_single_letter_to_khmer, out)
 
     out = out.replace("...", ", ... ")
     for connector in PROSODY_CONNECTORS:
