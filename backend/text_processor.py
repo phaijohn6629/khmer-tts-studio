@@ -207,8 +207,22 @@ def _decimal_to_khmer(match) -> str:
         frac_words = " ".join(number_to_khmer_words(d) for d in frac)
     return f" {whole_words} ក្បៀស {frac_words} "
 
+# ពាក្យខ្មែរដែល TTS អានខុស → ការសរសេរដែលអានត្រូវ (បន្ថែមពាក្យថ្មីនៅទីនេះ)
+# ពាក្យវែង/ជាក់លាក់ដាក់មុន ព្រោះប្រើតាមលំដាប់ប្រវែងពីវែងទៅខ្លី
+KHMER_PRONUNCIATION_FIXES = {
+    "ឧបមា": "អ៊ុបប៉ៈម៉ា",
+}
+
+
+def apply_pronunciation_fixes(text: str) -> str:
+    for word in sorted(KHMER_PRONUNCIATION_FIXES, key=len, reverse=True):
+        text = text.replace(word, KHMER_PRONUNCIATION_FIXES[word])
+    return text
+
+
 def normalize_math_and_numbers(text: str) -> str:
     out = text.replace("\r\n", "\n").replace("\r", "\n")
+    out = apply_pronunciation_fixes(out)
 
     for abbr, full in KHMER_ABBREVIATIONS:
         out = out.replace(abbr, full)
