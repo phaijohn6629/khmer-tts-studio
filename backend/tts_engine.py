@@ -1,5 +1,5 @@
 """ចំណុចចូលតែមួយសម្រាប់ការបំប្លែងអត្ថបទ → សំឡេង។
-Pipeline: normalize → ផ្អាកតាមកំណាត់ → provider (standard/google) → Studio Warmth (ស្រេចចិត្ត)
+Pipeline: normalize → ផ្អាកតាមកំណាត់ → provider (standard/google/gemini) → Studio Warmth (ស្រេចចិត្ត)
 ការប្រើម៉ាស៊ីន TTS ពិតប្រាកដនៅក្នុង providers/ ប៉ុណ្ណោះ។
 """
 from dotenv import load_dotenv
@@ -31,10 +31,10 @@ async def synthesize_khmer_speech(
     - pitch: សំឡេងធ្ងន់/ស្រាល ឧ. '-5Hz', '+0Hz', '+5Hz'
     - volume: កម្រិតឮ ឧ. '+0%', '+10%'
     - studio: ប្រើ Studio Warmth តាម FFmpeg (បើមាន)
-    - engine: 'standard' (edge-tts) ឬ 'google'
+    - engine: 'standard' (edge-tts), 'google' ឬ 'gemini'
     """
     provider = get_provider(engine)
-    segments = split_pause_segments(normalize_math_and_numbers(text))
+    segments = split_pause_segments(normalize_math_and_numbers(text, engine))
 
     if not segments:
         raise ValueError("អត្ថបទមិនអាចទទេបានទេ។")

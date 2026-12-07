@@ -1,5 +1,5 @@
 import re
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 # រយៈពេលផ្អាក (មិល្លីវិនាទី)
 PARAGRAPH_PAUSE_MS = 700  # កថាខណ្ឌថ្មី (\n\n)
@@ -214,15 +214,22 @@ KHMER_PRONUNCIATION_FIXES = {
 }
 
 
-def apply_pronunciation_fixes(text: str) -> str:
+# ម៉ាស៊ីនដែលមិនត្រូវប្រើ KHMER_PRONUNCIATION_FIXES (ការកែទាំងនោះសម្រាប់ edge-tts)
+# Gemini អានពាក្យដើមបានត្រឹមត្រូវ ដូច្នេះទុកការសរសេរដើម
+PRONUNCIATION_FIXES_SKIP_ENGINES = {"gemini"}
+
+
+def apply_pronunciation_fixes(text: str, engine: Optional[str] = None) -> str:
+    if engine in PRONUNCIATION_FIXES_SKIP_ENGINES:
+        return text
     for word in sorted(KHMER_PRONUNCIATION_FIXES, key=len, reverse=True):
         text = text.replace(word, KHMER_PRONUNCIATION_FIXES[word])
     return text
 
 
-def normalize_math_and_numbers(text: str) -> str:
+def normalize_math_and_numbers(text: str, engine: Optional[str] = None) -> str:
     out = text.replace("\r\n", "\n").replace("\r", "\n")
-    out = apply_pronunciation_fixes(out)
+    out = apply_pronunciation_fixes(out, engine)
 
     for abbr, full in KHMER_ABBREVIATIONS:
         out = out.replace(abbr, full)

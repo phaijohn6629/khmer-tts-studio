@@ -21,7 +21,7 @@ class TTSRequest(BaseModel):
     voice: str = Field(default="female", pattern="^(male|female)$")
     rate: str = Field(default=DEFAULT_RATE)
     pitch: str = Field(default=DEFAULT_PITCH)
-    engine: str = Field(default="standard", pattern="^(standard|google)$")
+    engine: str = Field(default="standard", pattern="^(standard|google|gemini)$")
     studio: bool = Field(default=True)  # Studio Warmth (ប្រើតែពេលមាន FFmpeg)
 
 
