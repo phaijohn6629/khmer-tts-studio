@@ -72,13 +72,26 @@
           <button type="button" id="resetSettingsBtn" class="ghost-btn">កំណត់ឡើងវិញ</button>
         </div>
         <div class="control-group">
-          <label for="rateRange"><span>ល្បឿន</span><strong id="rateValue" class="pill">+0%</strong></label>
-          <input type="range" id="rateRange" min="-50" max="50" step="5" value="0" />
+          <label for="rateRange"><span>ល្បឿន</span><strong id="rateValue" class="pill">-5%</strong></label>
+          <input type="range" id="rateRange" min="-50" max="50" step="5" value="-5" />
         </div>
         <div class="control-group">
-          <label for="pitchRange"><span>កម្រិតសំឡេង</span><strong id="pitchValue" class="pill">+0Hz</strong></label>
-          <input type="range" id="pitchRange" min="-20" max="20" step="2" value="0" />
+          <label for="pitchRange"><span>កម្រិតសំឡេង</span><strong id="pitchValue" class="pill">-2Hz</strong></label>
+          <input type="range" id="pitchRange" min="-20" max="20" step="2" value="-2" />
         </div>
+
+        <div class="control-group">
+          <label for="engineSelect"><span>ម៉ាស៊ីនសំឡេង</span></label>
+          <select id="engineSelect">
+            <option value="standard">ស្តង់ដារ (Edge)</option>
+            <option value="google">Google Cloud (ធម្មជាតិជាង)</option>
+          </select>
+        </div>
+
+        <label class="control-group studio-toggle">
+          <input type="checkbox" id="studioToggle" checked />
+          <span>សំឡេងកក់ក្តៅ (Studio Warmth)</span>
+        </label>
 
         <button id="generateBtn" class="btn-primary">
           <svg class="icon-play" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>

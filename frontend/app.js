@@ -8,6 +8,8 @@ const rateRange = document.getElementById("rateRange");
 const rateValue = document.getElementById("rateValue");
 const pitchRange = document.getElementById("pitchRange");
 const pitchValue = document.getElementById("pitchValue");
+const engineSelect = document.getElementById("engineSelect");
+const studioToggle = document.getElementById("studioToggle");
 const generateBtn = document.getElementById("generateBtn");
 const statusText = document.getElementById("statusText");
 let activeWakeupTimer = null;
@@ -108,6 +110,8 @@ generateBtn.addEventListener("click", async () => {
         voice: voiceSelect.value,
         rate: formatSigned(rateRange.value, "%"),
         pitch: formatSigned(pitchRange.value, "Hz"),
+        studio: studioToggle.checked,
+        engine: engineSelect.value,
       }),
     });
 
@@ -152,6 +156,12 @@ function loadSavedSettings() {
       pitchRange.value = saved.pitch;
       pitchValue.textContent = formatSigned(pitchRange.value, "Hz");
     }
+    if (saved.engine) {
+      engineSelect.value = saved.engine;
+    }
+    if (saved.studio !== undefined) {
+      studioToggle.checked = saved.studio;
+    }
   } catch (err) {
     console.warn("Could not load saved TTS settings:", err);
   }
@@ -163,6 +173,8 @@ function saveCurrentSettings() {
       voice: voiceSelect.value,
       rate: rateRange.value,
       pitch: pitchRange.value,
+      studio: studioToggle.checked,
+      engine: engineSelect.value,
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch (err) {
@@ -173,8 +185,8 @@ function saveCurrentSettings() {
 const resetSettingsBtn = document.getElementById("resetSettingsBtn");
 if (resetSettingsBtn) {
   resetSettingsBtn.addEventListener("click", () => {
-    rateRange.value = 0;
-    pitchRange.value = 0;
+    rateRange.value = -5;
+    pitchRange.value = -2;
     rateRange.dispatchEvent(new Event("input"));
     pitchRange.dispatchEvent(new Event("input"));
   });
@@ -202,7 +214,7 @@ document.addEventListener("DOMContentLoaded", () => {
   loadSavedSettings();
   syncVoiceCards();
   voiceSelect.addEventListener("change", syncVoiceCards);
-  [voiceSelect, rateRange, pitchRange].forEach((el) => {
+  [voiceSelect, rateRange, pitchRange, studioToggle, engineSelect].forEach((el) => {
     el.addEventListener("change", saveCurrentSettings);
     el.addEventListener("input", saveCurrentSettings);
   });

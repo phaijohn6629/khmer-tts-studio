@@ -2,9 +2,9 @@ import re
 from typing import List, Tuple
 
 # រយៈពេលផ្អាក (មិល្លីវិនាទី)
-PARAGRAPH_PAUSE_MS = 600  # កថាខណ្ឌថ្មី (\n\n)
-SENTENCE_PAUSE_MS = 400  # ។ ? ! ឬចុះបន្ទាត់
-COLON_PAUSE_MS = 250  # ៖
+PARAGRAPH_PAUSE_MS = 700  # កថាខណ្ឌថ្មី (\n\n)
+SENTENCE_PAUSE_MS = 450  # ។ ? ! ឬចុះបន្ទាត់
+COLON_PAUSE_MS = 280  # ៖
 
 
 def clean_khmer_text(text: str) -> str:

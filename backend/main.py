@@ -2,7 +2,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from tts_engine import synthesize_khmer_speech
+from tts_engine import DEFAULT_PITCH, DEFAULT_RATE, synthesize_khmer_speech
 
 app = FastAPI(title="Khmer TTS Studio API")
 
@@ -19,8 +19,10 @@ app.add_middleware(
 class TTSRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=5000)
     voice: str = Field(default="female", pattern="^(male|female)$")
-    rate: str = Field(default="+0%")
-    pitch: str = Field(default="+0Hz")
+    rate: str = Field(default=DEFAULT_RATE)
+    pitch: str = Field(default=DEFAULT_PITCH)
+    engine: str = Field(default="standard", pattern="^(standard|google)$")
+    studio: bool = Field(default=True)  # Studio Warmth (ប្រើតែពេលមាន FFmpeg)
 
 
 @app.get("/")
@@ -36,6 +38,8 @@ async def generate_tts(req: TTSRequest):
             voice_key=req.voice,
             rate=req.rate,
             pitch=req.pitch,
+            studio=req.studio,
+            engine=req.engine,
         )
         return Response(
             content=audio_bytes,

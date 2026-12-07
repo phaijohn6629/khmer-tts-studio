@@ -10,7 +10,10 @@ Khmer text-to-speech web app aimed at math teaching. See `BLUEPRINT.md` for the 
 | `frontend/` | Vanilla HTML/CSS/JS | GitHub Pages |
 
 - `main.py` — API: `GET /` (health), `POST /api/tts` (`text` ≤ 5000 chars, `voice` male|female, `rate`, `pitch`). Returns MP3.
-- `tts_engine.py` — the **only** file that touches the TTS engine. Voices: `km-KH-PisethNeural` (male), `km-KH-SreymomNeural` (female).
+- `tts_engine.py` — single entry point (`synthesize_khmer_speech`): normalize → pause segments → provider → optional Studio Warmth. It never calls a TTS service directly.
+- `providers/` — the **only** place that touches TTS services. `base.py` (interface), `standard.py` (edge-tts; voices `km-KH-PisethNeural` male, `km-KH-SreymomNeural` female), `google.py` (Google Cloud TTS, needs `GOOGLE_TTS_API_KEY`). Register new providers in `providers/__init__.py`.
+- `audio_post.py` — optional FFmpeg "Studio Warmth" (no-op when ffmpeg is missing).
+- API keys live in `backend/.env` (git-ignored; copy from `.env.example`). Never in `frontend/`.
 - `text_processor.py` — `normalize_math_and_numbers()`, `clean_khmer_text()`, `split_text_chunks()` (800 chars).
 - `khmer_math_lexicon.py` — vocabulary data only (symbols, functions, units, abbreviations, A–Z sounds, classroom phrases, prosody connectors).
 - Pipeline: `main.py` → `tts_engine.py` → normalize → pause segments → chunk → edge-tts → join with silence.

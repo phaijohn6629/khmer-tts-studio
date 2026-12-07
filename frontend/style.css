@@ -233,3 +233,11 @@ input[type="range"]:focus-visible { box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.2
 @media (max-width: 400px) {
   .status-pill { max-width: 46vw; flex: none; overflow: hidden; text-overflow: ellipsis; }
 }
+
+.studio-toggle { display: flex; align-items: center; gap: 10px; cursor: pointer; margin-bottom: 14px; }
+.studio-toggle input { width: 18px; height: 18px; accent-color: currentColor; }
+
+#engineSelect {
+  width: 100%; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px;
+  background: #fff; font: inherit; color: inherit;
+}
