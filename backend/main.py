@@ -22,7 +22,7 @@ class TTSRequest(BaseModel):
     voice: str = Field(default="female", pattern="^(male|female)$")
     rate: str = Field(default=DEFAULT_RATE)
     pitch: str = Field(default=DEFAULT_PITCH)
-    engine: str = Field(default="standard", pattern="^(standard|google|gemini)$")
+    engine: str = Field(default="standard", pattern="^(standard|google|gemini|voxcpm)$")
     studio: bool = Field(default=True)  # Studio Warmth (ប្រើតែពេលមាន FFmpeg)
     uid: str = Field(default="guest")  # សម្គាល់អ្នកប្រើប្រាស់សម្រាប់គិតកូតា
 
