@@ -3,3 +3,4 @@ backend/__pycache__/
 backend/test_outputs/
 .DS_Store
 backend/.env
+serviceAccountKey.json

@@ -1,5 +1,14 @@
-// ថ្ងៃក្រោយដាក់ Online គ្រាន់តែប្តូរ Link ខាងក្រោមនេះមួយបន្ទាត់គត់
-const API_URL = "https://khmer-tts-studio.onrender.com/api/tts";
+// ប្តូរ Link ស្វ័យប្រវត្តិ៖ ពេលតេស្តលើម៉ាស៊ីនហៅមក 127.0.0.1:8000 ពេលដាក់ Online ហៅទៅ Render
+const IS_LOCAL =
+  window.location.hostname === "localhost" ||
+  window.location.hostname === "127.0.0.1";
+const API_BASE = IS_LOCAL
+  ? "http://127.0.0.1:8000"
+  : "https://khmer-tts-studio.onrender.com";
+const API_URL = `${API_BASE}/api/tts`;
+
+// សម្គាល់អ្នកប្រើប្រាស់ (ប្រើ "guest" សិន មុនភ្ជាប់ Google Sign-In)
+let currentUid = "guest";
 
 const textInput = document.getElementById("textInput");
 const charCount = document.getElementById("charCount");
@@ -19,7 +28,8 @@ function startWakeupNotice() {
   statusText.textContent = "កំពុងបំប្លែងទៅជាសំឡេង...";
   if (activeWakeupTimer) clearTimeout(activeWakeupTimer);
   activeWakeupTimer = setTimeout(() => {
-    statusText.textContent = "Server កំពុងដាស់ពី Sleep Mode (អាចចំណាយពេលប្រហែល ៣០–៥០ វិនាទីលើកដំបូង)...";
+    statusText.textContent =
+      "Server កំពុងដាស់ពី Sleep Mode (អាចចំណាយពេលប្រហែល ៣០–៥០ វិនាទីលើកដំបូង)...";
   }, 4000);
 }
 
@@ -37,7 +47,11 @@ async function fetchWithWakeupNotice(url, options) {
   startWakeupNotice();
   try {
     const res = await fetch(url, options);
-    stopWakeupNotice(res.ok ? "បំប្លែងសំឡេងបានជោគជ័យ!" : "មានបញ្ហាពី Server សូមព្យាយាមម្តងទៀត។");
+    stopWakeupNotice(
+      res.ok
+        ? "បំប្លែងសំឡេងបានជោគជ័យ!"
+        : "មានបញ្ហាពី Server សូមព្យាយាមម្តងទៀត។"
+    );
     return res;
   } catch (err) {
     stopWakeupNotice("មិនអាចភ្ជាប់ទៅ Server បានទេ សូមព្យាយាមម្តងទៀត។");
@@ -51,14 +65,16 @@ const clearTextBtn = document.getElementById("clearTextBtn");
 
 if (sampleMathBtn && textInput && charCount) {
   sampleMathBtn.addEventListener("click", () => {
-    textInput.value = "សួស្តីប្អូនៗ ថ្ងៃនេះយើងសិក្សាអំពីអនុគមន៍ និងក្រាហ្វគណិតវិទ្យា។";
+    textInput.value =
+      "សួស្តីប្អូនៗ ថ្ងៃនេះយើងសិក្សាអំពីអនុគមន៍ និងក្រាហ្វគណិតវិទ្យា។";
     charCount.textContent = `${textInput.value.length} / 5000 តួអក្សរ`;
   });
 }
 
 if (sampleGreetBtn && textInput && charCount) {
   sampleGreetBtn.addEventListener("click", () => {
-    textInput.value = "សូមស្វាគមន៍មកកាន់ Khmer TTS Studio សម្រាប់បំប្លែងអត្ថបទខ្មែរទៅជាសំឡេង។";
+    textInput.value =
+      "សូមស្វាគមន៍មកកាន់ Khmer TTS Studio សម្រាប់បំប្លែងអត្ថបទខ្មែរទៅជាសំឡេង។";
     charCount.textContent = `${textInput.value.length} / 5000 តួអក្សរ`;
   });
 }
@@ -69,6 +85,7 @@ if (clearTextBtn && textInput && charCount) {
     charCount.textContent = "0 / 5000 តួអក្សរ";
   });
 }
+
 const statusMsg = document.getElementById("statusMsg");
 const resultBox = document.getElementById("resultBox");
 const audioPlayer = document.getElementById("audioPlayer");
@@ -112,12 +129,22 @@ generateBtn.addEventListener("click", async () => {
         pitch: formatSigned(pitchRange.value, "Hz"),
         studio: studioToggle.checked,
         engine: engineSelect.value,
+        uid: currentUid,
       }),
     });
 
     if (!response.ok) {
       const err = await response.json().catch(() => ({}));
-      throw new Error(err.detail || "មានបញ្ហាក្នុងការភ្ជាប់ទៅ Server។");
+      let msg = "មានបញ្ហាក្នុងការភ្ជាប់ទៅ Server។";
+      if (typeof err.detail === "string") {
+        msg = err.detail;
+      } else if (err.detail && typeof err.detail === "object") {
+        msg =
+          err.detail.reason ||
+          err.detail.message ||
+          "អ្នកបានប្រើប្រាស់អស់កូតាកំណត់ហើយ។";
+      }
+      throw new Error(msg);
     }
 
     const audioBlob = await response.blob();
@@ -129,6 +156,7 @@ generateBtn.addEventListener("click", async () => {
     resultBox.classList.remove("hidden");
     statusMsg.textContent = "បំប្លែងសំឡេងបានជោគជ័យ!";
     audioPlayer.play();
+    await loadQuota(currentUid);
   } catch (error) {
     statusMsg.textContent = `កំហុស៖ ${error.message}`;
   } finally {
@@ -136,6 +164,57 @@ generateBtn.addEventListener("click", async () => {
     generateBtn.classList.remove("loading");
   }
 });
+
+const quotaPlanEl = document.getElementById("quotaPlan");
+const quota5hTextEl = document.getElementById("quota5hText");
+const quota5hBarEl = document.getElementById("quota5hBar");
+const quotaWeekTextEl = document.getElementById("quotaWeekText");
+const quotaWeekBarEl = document.getElementById("quotaWeekBar");
+const refreshQuotaBtn = document.getElementById("refreshQuotaBtn");
+
+function applyQuotaBar(barEl, textEl, used = 0, limit = 1) {
+  if (!barEl || !textEl) return;
+  const safeLimit = Math.max(Number(limit) || 1, 1);
+  const safeUsed = Math.max(Number(used) || 0, 0);
+  const pct = Math.min(100, Math.round((safeUsed / safeLimit) * 100));
+
+  textEl.textContent = `${safeUsed.toLocaleString()} / ${safeLimit.toLocaleString()} តួអក្សរ`;
+  barEl.style.width = `${pct}%`;
+  barEl.classList.remove("warn", "danger");
+  if (pct >= 90) {
+    barEl.classList.add("danger");
+  } else if (pct >= 70) {
+    barEl.classList.add("warn");
+  }
+}
+
+async function loadQuota(uid = currentUid) {
+  try {
+    const res = await fetch(`${API_BASE}/api/quota/${encodeURIComponent(uid)}`);
+    if (!res.ok) return;
+    const data = await res.json();
+
+    if (quotaPlanEl && data.plan) {
+      quotaPlanEl.textContent = String(data.plan).toUpperCase();
+    }
+    if (data.quota_unavailable) {
+      // Firestore ពេញ/មិនអាចប្រើបាន៖ បង្ហាញសារ និងដាក់របារ 0%
+      const msg = "កូតាបណ្តោះអាសន្នមិនអាចទាញបាន (Firestore ពេញ)";
+      [[quota5hBarEl, quota5hTextEl], [quotaWeekBarEl, quotaWeekTextEl]].forEach(([bar, text]) => {
+        if (text) text.textContent = msg;
+        if (bar) {
+          bar.style.width = "0%";
+          bar.classList.remove("warn", "danger");
+        }
+      });
+      return;
+    }
+    applyQuotaBar(quota5hBarEl, quota5hTextEl, data.used_5h, data.limit_5h);
+    applyQuotaBar(quotaWeekBarEl, quotaWeekTextEl, data.used_week, data.limit_week);
+  } catch (err) {
+    console.warn("Could not load quota:", err);
+  }
+}
 
 const STORAGE_KEY = "khmer_tts_studio_settings_v1";
 
@@ -213,9 +292,15 @@ voiceCards.forEach((card) => {
 document.addEventListener("DOMContentLoaded", () => {
   loadSavedSettings();
   syncVoiceCards();
+  loadQuota(currentUid);
+  if (refreshQuotaBtn) {
+    refreshQuotaBtn.addEventListener("click", () => loadQuota(currentUid));
+  }
   voiceSelect.addEventListener("change", syncVoiceCards);
-  [voiceSelect, rateRange, pitchRange, studioToggle, engineSelect].forEach((el) => {
-    el.addEventListener("change", saveCurrentSettings);
-    el.addEventListener("input", saveCurrentSettings);
-  });
+  [voiceSelect, rateRange, pitchRange, studioToggle, engineSelect].forEach(
+    (el) => {
+      el.addEventListener("change", saveCurrentSettings);
+      el.addEventListener("input", saveCurrentSettings);
+    }
+  );
 });
