@@ -64,6 +64,28 @@ body {
 }
 .status-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18); }
 
+/* ===== Google Sign-In ===== */
+.topbar-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.auth-btn {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line);
+  background: #fff; color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 500;
+  white-space: nowrap; transition: background var(--t), border-color var(--t), transform var(--t);
+}
+.auth-btn:hover { background: #f1f5f9; border-color: #cbd5e1; }
+.auth-btn:active { transform: scale(0.97); }
+.auth-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.user-badge {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+  padding: 3px 4px 3px 4px; border-radius: 999px; background: #fff; border: 1px solid var(--line);
+}
+.user-avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none; background: var(--line); }
+.user-email {
+  max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12.5px; color: var(--muted);
+}
+.auth-btn-out { padding: 4px 12px; }
+
 /* ===== Layout ===== */
 .studio {
   max-width: 1120px; margin: 0 auto; padding: 28px 20px 48px;
@@ -222,6 +244,8 @@ input[type="range"]:focus-visible { box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.2
 /* ===== Mobile ===== */
 @media (max-width: 520px) {
   .topbar-inner { padding: 10px 14px; }
+  .status-pill { display: none; }
+  .user-email { display: none; }
   .status-pill { font-size: 11.5px; padding: 4px 10px; }
   .brand h1 { font-size: 16px; }
   .studio { padding: 16px 14px 32px; gap: 16px; }

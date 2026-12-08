@@ -7,8 +7,20 @@ const API_BASE = IS_LOCAL
   : "https://khmer-tts-studio.onrender.com";
 const API_URL = `${API_BASE}/api/tts`;
 
-// សម្គាល់អ្នកប្រើប្រាស់ (ប្រើ "guest" សិន មុនភ្ជាប់ Google Sign-In)
+// សម្គាល់អ្នកប្រើប្រាស់៖ "guest" ពេលមិនទាន់ចូល, ប្តូរជា user.uid ពេលចូលជាមួយ Google
 let currentUid = "guest";
+
+// ===== Firebase config (បិទភ្ជាប់តម្លៃពី Firebase Console) =====
+// Console → Project settings → General → Your apps → Web app → SDK setup and configuration
+// (ទាំងនេះមិនមែនជាសម្ងាត់ទេ ប៉ុន្តែត្រូវកំណត់ Authorized domains ក្នុង Authentication → Settings)
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAtfudfLGNHCFYUwGxLM8_lfSZ-jYWQ6J8",
+  authDomain: "math-teacher-system-bt.firebaseapp.com",
+  projectId: "math-teacher-system-bt",
+  appId: "1:134725787928:web:50343e4b7c7247833c3e6d",
+};
+const FIREBASE_VERSION = "11.0.2";
+const FIREBASE_CONFIGURED = !Object.values(FIREBASE_CONFIG).some((v) => v.includes("PASTE_"));
 
 const textInput = document.getElementById("textInput");
 const charCount = document.getElementById("charCount");
@@ -289,7 +301,66 @@ voiceCards.forEach((card) => {
   });
 });
 
+// ===== Google Sign-In (Firebase Auth, ផ្ទុកពេលត្រូវការ ដើម្បីកុំឲ្យប៉ះពាល់មុខងារដើម) =====
+async function initAuth() {
+  const signInBtn = document.getElementById("signInBtn");
+  const signOutBtn = document.getElementById("signOutBtn");
+  const userBadge = document.getElementById("userBadge");
+  const userEmail = document.getElementById("userEmail");
+  const userAvatar = document.getElementById("userAvatar");
+  if (!signInBtn) return;
+
+  if (!FIREBASE_CONFIGURED) {
+    signInBtn.disabled = true;
+    signInBtn.title = "មិនទាន់កំណត់ FIREBASE_CONFIG ក្នុង app.js";
+    return;
+  }
+
+  try {
+    const base = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}`;
+    const [{ initializeApp }, authMod] = await Promise.all([
+      import(`${base}/firebase-app.js`),
+      import(`${base}/firebase-auth.js`),
+    ]);
+    const { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = authMod;
+    const auth = getAuth(initializeApp(FIREBASE_CONFIG));
+
+    signInBtn.addEventListener("click", async () => {
+      try {
+        await signInWithPopup(auth, new GoogleAuthProvider());
+      } catch (err) {
+        if (err.code !== "auth/popup-closed-by-user" && err.code !== "auth/cancelled-popup-request") {
+          console.warn("Sign-in failed:", err);
+          alert("ចូលប្រើមិនបានសម្រេច សូមព្យាយាមម្តងទៀត");
+        }
+      }
+    });
+    signOutBtn.addEventListener("click", () => signOut(auth).catch((e) => console.warn("Sign-out failed:", e)));
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        currentUid = user.uid;
+        userEmail.textContent = user.email || user.displayName || "";
+        userEmail.title = user.email || "";
+        userAvatar.src = user.photoURL || "";
+        userAvatar.classList.toggle("hidden", !user.photoURL);
+        signInBtn.classList.add("hidden");
+        userBadge.classList.remove("hidden");
+      } else {
+        currentUid = "guest";
+        userBadge.classList.add("hidden");
+        signInBtn.classList.remove("hidden");
+      }
+      loadQuota(currentUid);
+    });
+  } catch (err) {
+    console.warn("Firebase Auth could not be loaded:", err);
+    signInBtn.disabled = true;
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  initAuth();
   loadSavedSettings();
   syncVoiceCards();
   loadQuota(currentUid);

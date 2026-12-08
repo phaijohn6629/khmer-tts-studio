@@ -18,12 +18,23 @@
         </span>
         <h1>Khmer TTS Studio</h1>
       </div>
-      <span class="status-pill"><i class="dot" aria-hidden="true"></i>AI Voice Studio • ឥតគិតថ្លៃ</span>
+      <div class="topbar-right">
+        <span class="status-pill"><i class="dot" aria-hidden="true"></i>AI Voice Studio • ឥតគិតថ្លៃ</span>
+        <!-- Google Sign-In (Firebase Auth) -->
+        <button type="button" id="signInBtn" class="auth-btn">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="#4285F4" d="M23 12.27c0-.8-.07-1.56-.2-2.27H12v4.3h6.18a5.28 5.28 0 0 1-2.3 3.46v2.87h3.72C21.8 18.62 23 15.7 23 12.27z"/><path fill="#34A853" d="M12 23c3.1 0 5.7-1.03 7.6-2.8l-3.72-2.87c-1.03.7-2.35 1.1-3.88 1.1-2.98 0-5.5-2.01-6.4-4.72H1.76v2.96A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.6 13.7a6.6 6.6 0 0 1 0-4.2V6.54H1.76a11 11 0 0 0 0 9.92L5.6 13.7z"/><path fill="#EA4335" d="M12 5.58c1.69 0 3.2.58 4.4 1.72l3.3-3.3C17.7 2.14 15.1 1 12 1A11 11 0 0 0 1.76 6.54L5.6 9.5C6.5 6.8 9.02 5.58 12 5.58z"/></svg>
+          <span>ចូលប្រើជាមួយ Google</span>
+        </button>
+        <div id="userBadge" class="user-badge hidden">
+          <img id="userAvatar" class="user-avatar" alt="" referrerpolicy="no-referrer" />
+          <span id="userEmail" class="user-email"></span>
+          <button type="button" id="signOutBtn" class="auth-btn auth-btn-out">ចាកចេញ</button>
+        </div>
+      </div>
     </div>
   </nav>
 
   <main class="studio">
-    <main class="studio">
     <section id="quotaBox" class="quota-box" aria-live="polite">
       <div class="quota-header">
         <span class="quota-title">កូតាប្រើប្រាស់ (<strong id="quotaPlan">FREE</strong>)</span>
@@ -51,8 +62,6 @@
       </div>
     </section>
 
-    <!-- ជួរឈរឆ្វេង៖ កម្មវិធីនិពន្ធអត្ថបទ -->
-    <section class="card editor-card">
     <!-- ជួរឈរឆ្វេង៖ កម្មវិធីនិពន្ធអត្ថបទ -->
     <section class="card editor-card">
       <div class="card-head">
