@@ -108,12 +108,7 @@ def _number_to_khmer_under_1000(n: int) -> str:
         parts.append(UNITS[hundreds] + "រយ")
     if rem >= 10:
         tens, ones = divmod(rem, 10)
-        if tens == 1:
-            parts.append("ដប់" + UNITS[ones])
-        elif tens == 2:
-            parts.append("ម្ភៃ" + UNITS[ones])
-        else:
-            parts.append(UNITS[tens] + "សិប" + UNITS[ones])
+        parts.append(KHMER_TENS[tens] + UNITS[ones])
     elif rem > 0:
         parts.append(UNITS[rem])
     return "".join(parts)
@@ -142,11 +137,16 @@ from khmer_math_lexicon import (
     BOUND_FROM,
     BOUND_TO,
     CLASSROOM_EXPRESSIONS,
+    CURRENCY_DOLLAR,
     DERIVATIVE_PRIMES,
     FRACTION_WORD,
     FUNCTION_NAME_LETTERS,
     FUNCTION_OF,
+    INTERVAL_CLOSED,
+    INTERVAL_OPEN,
+    INTERVAL_WORD,
     KHMER_ABBREVIATIONS,
+    KHMER_TENS,
     LATEX_COMMANDS,
     LATEX_IGNORED_COMMANDS,
     LATEX_NUMBER_SETS,
@@ -158,6 +158,7 @@ from khmer_math_lexicon import (
     MOEYS_UNITS,
     NTH_ROOT,
     PROSODY_CONNECTORS,
+    SUBSCRIPT_WORD,
 )
 
 RESERVED_WORDS = {
@@ -208,7 +209,8 @@ def _function_call_to_khmer(match) -> str:
 def _decimal_to_khmer(match) -> str:
     whole, frac = match.group(1), match.group(2)
     whole_words = number_to_khmer_words(whole)
-    if len(frac) <= 2:
+    # សូន្យនៅខាងមុខត្រូវអានម្តងមួយខ្ទង់ (12.05 មិនមែន 12.5)
+    if len(frac) <= 2 and frac.translate(KHMER_DIGITS)[0] != "0":
         frac_words = number_to_khmer_words(frac)
     else:
         frac_words = " ".join(number_to_khmer_words(d) for d in frac)
@@ -240,6 +242,50 @@ _MATH_SPAN = re.compile(
     r"\$\$(.+?)\$\$|\\\[(.+?)\\\]|\\\((.+?)\\\)|(?<!\\)\$(?=\S)([^$\n]+?)(?<=[^\s\\])\$(?!\d)",
     re.DOTALL,
 )
+# ===== រូបិយប័ណ្ណ ($5, $12.50, $1,200) =====
+# ត្រូវបំប្លែងមុន _MATH_SPAN ដើម្បីកុំឱ្យតម្លៃពីរក្នុងប្រយោគតែមួយ ក្លាយជាប្លុក $...$
+_CURRENCY = re.compile(
+    r"(?<![\\$])\$"
+    r"([0-9០-៩]{1,3}(?:,[0-9០-៩]{3})+|[0-9០-៩]+)(?:\.([0-9០-៩]+))?"
+    r"(?![0-9០-៩]|[.,][0-9០-៩])"  # ត្រូវយកលេខទាំងមូល
+    r"(?![A-Za-z$^_{\\])"  # $5x$, $5$, $2^n$ ជាគណិតវិទ្យា
+    rf"(?:[^\S\n]*{CURRENCY_DOLLAR})?"  # កុំអាន "ដុល្លារ" ពីរដង
+)
+# អ្វីដែលបន្ទាប់ពីលេខ ហើយអាចជាកន្សោមគណិត៖ សញ្ញាប្រមាណវិធី អថេរមួយអក្សរ ឬបញ្ជីលេខ
+_MATH_CONTINUATION = re.compile(
+    r"[^\S\n]*(?:[-+*/=<>|()\[\]!%^_\\×÷±≤≥≠−]|[A-Za-z](?![A-Za-z])|[,;][^\S\n]*[0-9])"
+)
+# មាន $ បិទនៅបន្ទាត់ដដែល ដោយគ្មានអក្សរខ្មែរនៅចន្លោះ (លើកលែងក្នុង \text{})
+_CLOSING_DOLLAR = re.compile(r"(?:\\text\w*\{[^{}]*\}|[^$\nក-៿])*?(?<![\s\\])\$(?![0-9០-៩])")
+
+
+def _currency_to_khmer(match) -> str:
+    text, end = match.string, match.end()
+    # $5 + 3 = 8$ ជាគណិតវិទ្យា ប៉ុន្តែ $5 = 20000 រៀល ជាតម្លៃ
+    if _MATH_CONTINUATION.match(text, end) and _CLOSING_DOLLAR.match(text, end):
+        return match.group(0)
+    whole, frac = match.group(1).replace(",", ""), match.group(2)
+    if frac:
+        amount = _decimal_to_khmer(re.match(r"(.+)\.(.+)", f"{whole}.{frac}")).strip()
+    else:
+        amount = number_to_khmer_words(whole)
+    return f" {amount} {CURRENCY_DOLLAR} "
+
+
+# ចន្លោះ [a, b], [a, b), (a, b]
+_INTERVAL = re.compile(r"([\[(])\s*([^\[\](),;]+?)\s*[,;]\s*([^\[\](),;]+?)\s*([\])])")
+
+
+def _interval_to_text(match) -> str:
+    left, start, end, right = match.groups()
+    # (a, b) អាចជាកូអរដោនេ ដូច្នេះចាត់ទុកជាចន្លោះលុះត្រាតែមាន [ ] ឬ ∞
+    if left == "(" and right == ")" and "∞" not in start + end:
+        return match.group(0)
+    opening = INTERVAL_CLOSED if left == "[" else INTERVAL_OPEN
+    closing = INTERVAL_CLOSED if right == "]" else INTERVAL_OPEN
+    return f" {INTERVAL_WORD} {opening} {start} , {closing} {end} "
+
+
 # អាគុយម៉ង់ក្នុង {} (អនុញ្ញាតឱ្យមាន {} ត្រួតគ្នា ដោយបំប្លែងពីក្នុងមកក្រៅ)
 _GROUP = r"\{([^{}]*)\}"
 # អាគុយម៉ង់៖ {…} ឬ ពាក្យបញ្ជាមួយ ឬ តួអក្សរមួយ
@@ -285,9 +331,25 @@ def _command_to_text(match) -> str:
     return f" {LATEX_COMMANDS.get(name, name)} "
 
 
+# សន្ទស្សន៍របស់អថេរមួយអក្សរ ឬអក្សរក្រិក (មិនរាប់ lim_{…}, \\sum_{…}, \\int_{…}, \\log_{…})
+_VARIABLE_SUBSCRIPT = re.compile(
+    r"((?<![A-Za-z\\])[A-Za-z]|\\(?:alpha|beta|gamma|theta|lambda|mu|sigma|omega|phi|varphi))"
+    r"_\s*\{([^{}]*)\}"
+)
+
+
+def _subscript_to_text(match) -> str:
+    base, index = match.group(1), match.group(2).strip()
+    # សន្ទស្សន៍មួយតួ (u_{n}) អានដូច u_n
+    if len(index) <= 1:
+        return match.group(0)
+    return f"{base} {SUBSCRIPT_WORD} {index} "
+
+
 def _latex_to_text(src: str) -> str:
     """បំប្លែងពាក្យបញ្ជា LaTeX ទៅជាសញ្ញាគណិតធម្មតា ដែលជំហានបន្ទាប់អានជាខ្មែរបាន។"""
     out = src.replace("\\$", " ").replace("{,}", ",")
+    out = _VARIABLE_SUBSCRIPT.sub(_subscript_to_text, out)
     out = re.sub(r"\\(?:begin|end)\s*\{[^{}]*\}(?:\{[^{}]*\})?", " ", out)
     out = re.sub(r"\\\\(?:\[[^\]]*\])?", "\n", out)  # \\ = ចុះបន្ទាត់
     out = re.sub(r"\\(?:left|right)\s*\.", " ", out)
@@ -351,6 +413,7 @@ def _math_span_to_text(match) -> str:
     body = next(g for g in match.groups() if g is not None)
     body = _ADJACENT_VARIABLES.sub(_split_variables, " ".join(body.split()))
     body = _latex_to_text(body)
+    body = _INTERVAL.sub(_interval_to_text, body)
     # ក្នុងកន្សោមគណិត៖ សន្ទស្សន៍ x_1 អានជា "x 1" ហើយ {} មិនត្រូវអាន
     body = re.sub(r"[_{}]", " ", body)
     return f" {body} "
@@ -359,9 +422,10 @@ def _math_span_to_text(match) -> str:
 def strip_latex(text: str) -> str:
     """
     លុបសញ្ញា $...$, $$...$$, \\(...\\), \\[...\\] ហើយបំប្លែង LaTeX ជាអត្ថបទគណិតធម្មតា។
-    សញ្ញា $ ទាំងអស់ត្រូវបានលុប ដើម្បីកុំឱ្យ TTS អានថា "ដុល្លារ"។
+    តម្លៃជាដុល្លារ ($5) ត្រូវបំប្លែងជាពាក្យមុនគេ ហើយសញ្ញា $ ដែលនៅសល់ត្រូវបានលុប។
     """
-    out = _MATH_SPAN.sub(_math_span_to_text, text)
+    out = _CURRENCY.sub(_currency_to_khmer, text)
+    out = _MATH_SPAN.sub(_math_span_to_text, out)
     if "\\" in out:  # LaTeX ដែលសរសេរដោយគ្មានសញ្ញា $
         out = _latex_to_text(out)
     out = out.replace("$", " ").replace("＄", " ")
