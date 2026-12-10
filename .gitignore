@@ -1,6 +1,17 @@
+# Virtual environment & Python cache
 backend/.venv/
+__pycache__/
 backend/__pycache__/
-backend/test_outputs/
-.DS_Store
+*.py[cod]
+
+# Secrets & local keys
 backend/.env
 serviceAccountKey.json
+
+# Test outputs, uploaded voices & backups
+backend/test_outputs/
+backend/uploaded_voices/
+backup_before_cloning/
+
+# macOS metadata
+.DS_Store
