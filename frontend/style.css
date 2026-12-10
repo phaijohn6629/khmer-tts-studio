@@ -1,61 +1,204 @@
-/* ផ្នែកបន្ថែមលើ Tailwind — តែអ្វីដែល utility មិនអាចធ្វើបានស្រួល */
-:root { --accent: #4f46e5; --accent-soft: #eef2ff; }
+/* ផ្នែកបន្ថែមលើ Tailwind — ស្បែកងងឹតបែប Google Colab (Dark) */
+:root {
+  color-scheme: dark;
+
+  --bg: #1e1e1e;
+  --surface: #252526;
+  --raised: #2d2f33;
+  --raised-hover: #35373c;
+  --input: #18191b;
+  --border: #3c4043;
+  --border-input: #4a4e54;
+  --border-hover: #5f6368;
+
+  --text: #f1f3f4;
+  --text-input: #e8eaed;
+  --text-muted: #bdc1c6;
+  --text-faint: #a6abb1;   /* ព័ត៌មានបន្ទាប់បន្សំ — នៅតែអានច្បាស់ */
+
+  --accent: #8ab4f8;
+  --accent-soft: rgba(138, 180, 248, .14);
+  --primary: #4f8ef7;
+  --primary-hover: #669df6;
+
+  --green: #81c995;
+  --green-bg: #1e3a2f;
+  --amber: #fdd663;
+  --amber-bg: #3a3020;
+  --red: #f28b82;
+  --red-bg: #3c2425;
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 4px 14px -4px rgba(0, 0, 0, .45);
+}
 body { font-family: "Kantumruy Pro", system-ui, sans-serif; }
 .hidden { display: none; }
 #settingsModal:not(.hidden) { display: flex; }
 #userBadge:not(.hidden) { display: flex; }
 
+/* =====================================================================
+   ជំនួសពណ៌ Tailwind
+   Tailwind CDN បញ្ចូល style ក្រោយឯកសារនេះ ដូច្នេះប្រើ :root ដើម្បីឈ្នះ
+   ===================================================================== */
+:root body,
+:root body.bg-stone-50 { background: var(--bg); color: var(--text); }
+
+/* ផ្ទៃ */
+:root .bg-white { background-color: var(--surface); }
+:root .bg-white\/85 { background-color: rgba(37, 37, 38, .88); }
+:root .bg-white\/95 { background-color: rgba(37, 37, 38, .96); }
+:root .bg-stone-50 { background-color: var(--raised); }
+:root .bg-stone-50\/70 { background-color: #1f2022; }
+:root .bg-stone-100 { background-color: var(--raised); }
+:root .bg-stone-300 { background-color: #80868b; }
+:root .bg-stone-900\/40 { background-color: rgba(0, 0, 0, .65); }
+:root .bg-accent-soft\/60 { background-color: rgba(138, 180, 248, .09); }
+
+/* ស៊ុម */
+:root .border-stone-100,
+:root .border-stone-200 { border-color: var(--border); }
+:root .border-stone-300 { border-color: var(--border-input); }
+:root .border-accent\/20 { border-color: rgba(138, 180, 248, .4); }
+:root .shadow-sm { box-shadow: var(--shadow); }
+
+/* អក្សរ */
+:root .text-ink,
+:root .text-stone-800,
+:root .text-stone-700 { color: var(--text); }
+:root .text-stone-600,
+:root .text-stone-500 { color: var(--text-muted); }
+:root .text-stone-400 { color: var(--text-faint); }
+:root .placeholder\:text-stone-300::placeholder,
+:root input::placeholder { color: #8e949a; opacity: 1; }
+:root .text-accent { color: var(--accent); }
+:root .text-amber-600 { color: var(--amber); }
+
+/* Hover / focus */
+:root .hover\:text-ink:hover { color: #fff; }
+:root .hover\:text-red-600:hover { color: var(--red); }
+:root .hover\:text-accent:hover { color: var(--accent); }
+:root .hover\:border-stone-300:hover { border-color: var(--border-hover); }
+:root .hover\:border-accent:hover { border-color: var(--accent); }
+:root .hover\:border-accent\/50:hover { border-color: rgba(138, 180, 248, .6); }
+:root .hover\:bg-accent-soft:hover,
+:root .hover\:bg-accent-soft\/40:hover { background-color: var(--accent-soft); }
+:root .focus\:border-accent:focus { border-color: var(--accent); }
+/* ពេលអូសឯកសារចូល (app.js បន្ថែម class ទាំងនេះ) */
+:root .border-accent { border-color: var(--accent); }
+:root #cloneDrop.bg-accent-soft\/40 { background-color: var(--accent-soft); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* រូបតំណាងសំឡេង */
+:root .bg-sky-100 { background-color: #1c3348; }
+:root .text-sky-700 { color: #8fd0ff; }
+:root .bg-rose-100 { background-color: #43232f; }
+:root .text-rose-700 { color: #ffa8c0; }
+:root .bg-amber-100 { background-color: var(--amber-bg); }
+:root .text-amber-700 { color: var(--amber); }
+
+/* ប៊ូតុងពណ៌ខៀវ (រក្សាទុក, ស្លាក Take, និមិត្តសញ្ញា) */
+:root .bg-ink { background-color: var(--primary); color: #fff; font-weight: 700; }
+:root .hover\:bg-stone-700:hover { background-color: var(--primary-hover); }
+
+/* ប៊ូតុងបន្ទាប់បន្សំ */
+:root #normalizeBtn,
+:root #abSwapBtn,
+:root #colabTestBtn,
+:root #signInBtn {
+  background: var(--raised); border: 1px solid var(--border); color: var(--text-input);
+}
+:root #normalizeBtn:hover,
+:root #abSwapBtn:hover:not(:disabled),
+:root #colabTestBtn:hover,
+:root #signInBtn:hover { border-color: var(--accent); background: var(--raised-hover); color: #fff; }
+
+/* ស្លាកស្ថានភាព Server */
+:root #serverBadge { background: var(--raised); }
+:root #serverBadge:has(#serverDot.bg-emerald-500) { background: var(--green-bg); border-color: #2f5c45; }
+:root #serverBadge:has(#serverDot.bg-emerald-500) #serverLabel { color: var(--green); }
+:root #serverDot.bg-emerald-500 { background-color: var(--green); }
+:root #serverBadge:has(#serverDot.bg-amber-500) { background: var(--amber-bg); border-color: #66532a; }
+:root #serverBadge:has(#serverDot.bg-amber-500) #serverLabel { color: var(--amber); }
+:root #serverDot.bg-amber-500 { background-color: var(--amber); }
+:root #serverBadge:has(#serverDot.bg-red-500) { background: var(--red-bg); border-color: #6b3a3a; }
+:root #serverBadge:has(#serverDot.bg-red-500) #serverLabel { color: var(--red); }
+:root #serverDot.bg-red-500 { background-color: var(--red); }
+
+/* =====================================================================
+   អក្សរខ្មែរ — ប្រអប់សរសេរ និងប្រអប់មើលជាមុន
+   ===================================================================== */
+:root #textInput {
+  background: var(--input); color: var(--text); line-height: 1.7;
+  caret-color: var(--accent);
+}
+:root #textInput:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+:root #normalizeOut {
+  background: var(--input); color: var(--text); line-height: 1.7;
+  border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;
+}
+::selection { background: rgba(138, 180, 248, .35); }
+
 /* ប៊ូតុង និងវាលបញ្ចូល */
 .chip {
-  border: 1px solid #e7e5e4; background: #fafaf9; color: #44403c;
+  border: 1px solid var(--border); background: var(--raised); color: var(--text-input);
   border-radius: 9999px; padding: 4px 12px; font-size: 12px; transition: .15s;
 }
-.chip:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.chip:hover { border-color: var(--accent); color: #fff; background: var(--accent-soft); }
 .field {
-  width: 100%; border: 1px solid #e7e5e4; background: #fff; border-radius: 10px;
-  padding: 8px 12px; font-size: 14px; color: #1c1917; transition: .15s;
+  width: 100%; border: 1px solid var(--border-input); background: var(--input); border-radius: 10px;
+  padding: 8px 12px; font-size: 14px; line-height: 1.6; color: var(--text-input); transition: .15s;
 }
-.field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,70,229,.12); }
+.field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(138, 180, 248, .3); }
+.field option { background: var(--input); color: var(--text-input); }
 .value-pill {
   font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
-  background: #f5f5f4; border-radius: 6px; padding: 2px 8px;
+  background: var(--input); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; padding: 1px 8px;
 }
+input[type="checkbox"] { accent-color: var(--primary); }
+/* ស្លាយឌើរដែលមិនទាន់ប្រើបាន — ព្រាលតិច ប៉ុន្តែនៅតែអានបាន */
+:root #stabilityGroup.opacity-50 { opacity: .7; }
+audio { color-scheme: dark; }
 
 /* កាតសំឡេង */
 .voice-card {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
-  border: 1.5px solid #e7e5e4; border-radius: 14px; padding: 12px 6px 10px;
-  background: #fff; transition: .15s; text-align: center;
+  border: 1.5px solid var(--border); border-radius: 14px; padding: 12px 6px 10px;
+  background: var(--raised); color: var(--text-input); transition: .15s; text-align: center;
 }
 .voice-card strong { font-size: 12.5px; font-weight: 600; }
-.voice-card small { font-size: 11px; color: #a8a29e; }
-.voice-card:hover { border-color: #d6d3d1; }
-.voice-card.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px rgba(79,70,229,.1); }
+.voice-card small { font-size: 11px; color: var(--text-muted); }
+.voice-card:hover { border-color: var(--border-hover); background: var(--raised-hover); }
+.voice-card.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px rgba(138, 180, 248, .2); }
 .voice-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; font-weight: 700; margin-bottom: 4px; }
 
 /* ជ្រើស Take */
-.slot-btn { padding: 3px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; color: #78716c; }
-.slot-btn[aria-checked="true"] { background: #1c1917; color: #fff; }
+.slot-btn {
+  padding: 3px 12px; border-radius: 6px; font-size: 12px; font-weight: 600;
+  color: var(--text-muted); border: 1px solid transparent;
+}
+.slot-btn:hover { color: #fff; }
+.slot-btn[aria-checked="true"] { background: var(--accent-soft); border-color: var(--accent); color: #fff; }
 
 /* ស្លាយឌើរ */
 input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; background: transparent; cursor: pointer; }
-input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: #e7e5e4; }
-input[type="range"]::-moz-range-track { height: 4px; border-radius: 4px; background: #e7e5e4; }
+input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: var(--border-hover); }
+input[type="range"]::-moz-range-track { height: 4px; border-radius: 4px; background: var(--border-hover); }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%;
-  background: #fff; border: 2px solid var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.15); transition: transform .12s;
+  background: var(--text); border: 3px solid var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,.5); transition: transform .12s;
 }
-input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--accent); }
+input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--text); border: 3px solid var(--primary); }
 input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.15); }
-input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(79,70,229,.2); }
+input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(138, 180, 248, .4); }
 
 /* ប៊ូតុងបង្កើត */
 .btn-primary {
   width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
-  background: var(--accent); color: #fff; border-radius: 14px; padding: 13px 16px;
-  font-size: 15px; font-weight: 600; box-shadow: 0 6px 16px -6px rgba(79,70,229,.6); transition: .15s;
+  background: var(--primary); color: #fff; border-radius: 14px; padding: 13px 16px;
+  font-size: 15px; font-weight: 700; box-shadow: 0 6px 16px -6px rgba(79, 142, 247, .6); transition: .15s;
 }
-.btn-primary:hover:not(:disabled) { background: #4338ca; transform: translateY(-1px); }
+.btn-primary:hover:not(:disabled) { background: var(--primary-hover); transform: translateY(-1px); }
 .btn-primary:disabled { opacity: .7; cursor: wait; }
 .btn-primary .spinner { display: none; width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
 .btn-primary.loading .spinner { display: inline-block; }
@@ -63,25 +206,27 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px 
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* កូតា */
-.quota-track { height: 6px; background: #f5f5f4; border-radius: 6px; overflow: hidden; }
-.quota-fill { height: 100%; background: var(--accent); border-radius: 6px; transition: width .4s; }
-.quota-fill.warn { background: #f59e0b; }
-.quota-fill.danger { background: #dc2626; }
+.quota-track { height: 6px; background: var(--border); border-radius: 6px; overflow: hidden; }
+.quota-fill { height: 100%; background: var(--primary); border-radius: 6px; transition: width .4s; }
+.quota-fill.warn { background: var(--amber); }
+.quota-fill.danger { background: var(--red); }
 
 /* Audio Studio */
 .play-btn {
   display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
-  background: var(--accent); color: #fff; flex-shrink: 0; transition: .15s;
+  background: var(--primary); color: #fff; flex-shrink: 0; transition: .15s;
 }
-.play-btn:hover:not(:disabled) { background: #4338ca; }
-.play-btn:disabled { background: #d6d3d1; cursor: not-allowed; }
+.play-btn:hover:not(:disabled) { background: var(--primary-hover); }
+.play-btn:disabled { background: var(--border); color: #80868b; cursor: not-allowed; }
 .dl-btn {
-  border: 1px solid #e7e5e4; background: #fff; border-radius: 6px; padding: 2px 9px;
-  font-size: 11px; font-weight: 600; color: #44403c; transition: .15s;
+  border: 1px solid var(--border); background: var(--raised); border-radius: 6px; padding: 2px 9px;
+  font-size: 11px; font-weight: 600; color: var(--text-input); transition: .15s;
 }
 .dl-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-.dl-btn:disabled { opacity: .4; cursor: not-allowed; }
-.take.playing { border-color: var(--accent); background: var(--accent-soft); }
-.take.empty .wave { opacity: .5; }
+.dl-btn:disabled { opacity: .45; cursor: not-allowed; }
+:root .take.playing { border-color: var(--accent); background: var(--accent-soft); }
+/* app.js គូររលកសំឡេងដោយពណ៌សម្រាប់ផ្ទៃភ្លឺ — filter បម្លែងឱ្យត្រូវនឹងផ្ទៃងងឹត */
+.wave { filter: invert(1) hue-rotate(180deg) brightness(1.5); }
+.take.empty .wave { opacity: .6; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
