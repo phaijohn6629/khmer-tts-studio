@@ -6,11 +6,13 @@ import json
 import logging
 import os
 import re
+import urllib.error
 import urllib.request
 from collections import Counter
 from typing import List, Tuple
 
-from text_processor import _CURRENCY, _MATH_SPAN, _currency_to_khmer, clean_khmer_text
+from text_processor import _PAUSE_TAG, clean_khmer_text
+from text_processor import math_spans as _math_spans
 
 logger = logging.getLogger("script_director")
 
@@ -47,16 +49,6 @@ _KHMER_COMBINING = re.compile(r"[឴-៓៝]")
 _KHMER_COENG = "្"
 
 
-def _math_spans(text: str) -> List[Tuple[int, int]]:
-    """ទីតាំងប្លុកគណិតវិទ្យា (មិនរាប់តម្លៃជាដុល្លារ ដូចជា $5)"""
-    # ប្តូរ $ របស់រូបិយប័ណ្ណជាតួផ្សេង (ប្រវែងដដែល) ដើម្បីកុំឱ្យផ្គូជាប្លុក $...$
-    masked = _CURRENCY.sub(
-        lambda m: m.group(0) if _currency_to_khmer(m) == m.group(0) else "¤" + m.group(0)[1:],
-        text,
-    )
-    return [m.span() for m in _MATH_SPAN.finditer(masked)]
-
-
 def _inside(pos: int, spans: List[Tuple[int, int]]) -> bool:
     """True បើការកាត់ត្រង់ pos នឹងបំបែកប្លុកគណិតវិទ្យា"""
     return any(start < pos < end for start, end in spans)
@@ -81,7 +73,8 @@ def _split_long(sentence: str, max_chars: int) -> List[str]:
     """ប្រយោគវែងពេក៖ កាត់ត្រង់ដកឃ្លា/ ៖ , បើគ្មាន ទើបកាត់តាមចំនួនតួ — មិនកាត់ក្នុងគណិតវិទ្យា"""
     pieces = []
     while len(sentence) > max_chars:
-        spans = _math_spans(sentence)
+        # ស្លាក [pause: Xs] ក៏មិនត្រូវកាត់ដូចរូបមន្តដែរ
+        spans = _math_spans(sentence) + [m.span() for m in _PAUSE_TAG.finditer(sentence)]
         soft = [m.end() for m in re.finditer(r"[ ​៖,;]", sentence) if not _inside(m.end(), spans)]
         before = [p for p in soft if max_chars // 3 <= p <= max_chars]
         if before:
@@ -151,6 +144,39 @@ def restore_math(chunks: List[str], formulas: List[str]) -> List[str]:
     return [_TOKEN.sub(lambda m: formulas[int(m.group(1)) - 1], chunk) for chunk in chunks]
 
 
+def _thinking_configs(model: str) -> list:
+    """ការកំណត់ការគិត ពីលឿនបំផុតទៅ (ការរៀបចំស្គ្រីបមិនត្រូវការគិតយូរទេ)។ None = លំនាំដើមរបស់ម៉ូដែល"""
+    if model.startswith("gemini-2.5-flash"):
+        return [{"thinkingBudget": 0}, None]
+    if model.startswith("gemini-3.8-flash"):
+        # បានសាកល្បង៖ ម៉ូដែលនេះបដិសេធ "minimal" (400) ដូច្នេះ "low" ជាកម្រិតទាបបំផុត
+        return [{"thinkingLevel": "low"}]
+    if model.startswith("gemini-3"):
+        # Gemini 3 ប្រើ thinkingLevel — "minimal" ជិតសូន្យបំផុត តែម៉ូដែលខ្លះទទួលត្រឹម "low"
+        return [{"thinkingLevel": "minimal"}, {"thinkingLevel": "low"}]
+    return [None]
+
+
+def _call_gemini(model: str, payload: dict, api_key: str) -> dict:
+    configs = _thinking_configs(model)
+    for index, thinking in enumerate(configs):
+        generation = dict(payload["generationConfig"])
+        if thinking:
+            generation["thinkingConfig"] = thinking
+        request = urllib.request.Request(
+            f"{API_BASE}/{model}:generateContent",
+            data=json.dumps({**payload, "generationConfig": generation}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_S) as resp:
+                return json.load(resp)
+        except urllib.error.HTTPError as e:
+            # 400 = ម៉ូដែលមិនទទួលការកំណត់នេះ → សាកជម្រើសបន្ទាប់
+            if e.code != 400 or index == len(configs) - 1:
+                raise
+
+
 def _gemini_chunks(text: str, persona: str, custom_instruction: str, max_chars: int, api_key: str) -> List[str]:
     style = PERSONAS[persona]
     if persona == "custom" and custom_instruction:
@@ -176,16 +202,7 @@ def _gemini_chunks(text: str, persona: str, custom_instruction: str, max_chars: 
             },
         },
     }
-    if model.startswith("gemini-3"):
-        # ការរៀបចំស្គ្រីបមិនត្រូវការគិតយូរទេ — បើទុកលំនាំដើម អាចយឺតដល់ជាង ៨០ វិនាទី
-        payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "low"}
-    request = urllib.request.Request(
-        f"{API_BASE}/{model}:generateContent",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-    )
-    with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_S) as resp:
-        candidate = json.load(resp)["candidates"][0]
+    candidate = _call_gemini(model, payload, api_key)["candidates"][0]
     if candidate.get("finishReason", "STOP") != "STOP":
         raise ValueError(f"ចម្លើយមិនពេញលេញ ({candidate['finishReason']})")
 
@@ -203,8 +220,13 @@ def _gemini_chunks(text: str, persona: str, custom_instruction: str, max_chars: 
     ]
 
 
-def prepare_script(text: str, persona: str = "teacher", custom_instruction: str = "", max_chars: int = 200) -> dict:
-    """ត្រឡប់ {"chunks": [...], "mode": "gemini" | "fallback"}"""
+def prepare_script(
+    text: str, persona: str = "teacher", custom_instruction: str = "", max_chars: int = 200, mode: str = "ai"
+) -> dict:
+    """ត្រឡប់ {"chunks": [...], "mode": "gemini" | "fallback" | "fast"}
+    mode="fast" → បំបែកតាមច្បាប់ភ្លាមៗ មិនហៅ Gemini"""
+    if mode == "fast":
+        return {"chunks": fallback_split(text, max_chars), "mode": "fast"}
     api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
     if api_key and text.strip():
         try:

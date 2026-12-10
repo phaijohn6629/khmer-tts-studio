@@ -56,6 +56,50 @@ def split_pause_segments(text: str) -> List[Tuple[str, int]]:
     return segments
 
 
+# ===== ស្លាកផ្អាក [pause: 0.5s] =====
+_PAUSE_TAG = re.compile(
+    r"\[[^\S\n]*pause[^\S\n]*:[^\S\n]*([0-9០-៩]+(?:\.[0-9០-៩]+)?|\.[0-9០-៩]+)[^\S\n]*s[^\S\n]*\]",
+    re.IGNORECASE,
+)
+MAX_TAG_PAUSE_MS = 10_000  # ស្លាកមួយ
+MAX_TOTAL_TAG_PAUSE_MS = 60_000  # គ្រប់ស្លាកបូកគ្នា
+
+
+def split_pause_tags(text: str) -> List[Tuple[str, int]]:
+    """
+    បំបែកអត្ថបទដើមតាមស្លាក [pause: Xs] → [(អត្ថបទ, ភាពស្ងាត់បន្ទាប់ពីវាជា ms), ...]
+    អត្ថបទអាចទទេ (ឧ. ស្លាកនៅដើម ឬស្លាកពីរជាប់គ្នា)។ គ្មានស្លាក → [(text, 0)]
+    """
+    parts = _PAUSE_TAG.split(text)
+    result: List[Tuple[str, int]] = []
+    total = 0
+    for i in range(0, len(parts), 2):
+        pause = 0
+        if i + 1 < len(parts):
+            pause = round(float(parts[i + 1].translate(KHMER_DIGITS)) * 1000)
+            if pause > MAX_TAG_PAUSE_MS:
+                raise ValueError(f"ការផ្អាកមួយអាចវែងបំផុត {MAX_TAG_PAUSE_MS // 1000} វិនាទី។")
+            total += pause
+        result.append((parts[i].strip(), pause))
+    if total > MAX_TOTAL_TAG_PAUSE_MS:
+        raise ValueError(f"ការផ្អាកសរុបអាចវែងបំផុត {MAX_TOTAL_TAG_PAUSE_MS // 1000} វិនាទី។")
+    return result
+
+
+def normalize_keeping_pause_tags(
+    text: str, engine: Optional[str] = None, custom_rules: Optional[List[Tuple[str, str]]] = None
+) -> str:
+    """សម្រាប់ការមើលជាមុន៖ normalize អត្ថបទ ប៉ុន្តែរក្សាស្លាក [pause: Xs] ឱ្យនៅដដែល។"""
+    parts = _PAUSE_TAG.split(text)
+    out = [
+        f"[pause: {part.translate(KHMER_DIGITS)}s]"
+        if i % 2
+        else normalize_math_and_numbers(apply_custom_rules(part, custom_rules), engine)
+        for i, part in enumerate(parts)
+    ]
+    return " ".join(p for p in out if p)
+
+
 def split_text_chunks(text: str, max_chars: int = 800) -> List[str]:
     """
     កាត់អត្ថបទវែងៗជាកំណាត់តូចៗតាមសញ្ញាខណ្ឌ (។) ឬចុះបន្ទាត់
@@ -270,6 +314,61 @@ def _currency_to_khmer(match) -> str:
     else:
         amount = number_to_khmer_words(whole)
     return f" {amount} {CURRENCY_DOLLAR} "
+
+
+def math_spans(text: str) -> List[Tuple[int, int]]:
+    """ទីតាំងប្លុកគណិតវិទ្យា (មិនរាប់តម្លៃជាដុល្លារ ដូចជា $5)"""
+    # ប្តូរ $ របស់រូបិយប័ណ្ណជាតួផ្សេង (ប្រវែងដដែល) ដើម្បីកុំឱ្យផ្គូជាប្លុក $...$
+    masked = _CURRENCY.sub(
+        lambda m: m.group(0) if _currency_to_khmer(m) == m.group(0) else "¤" + m.group(0)[1:],
+        text,
+    )
+    return [m.span() for m in _MATH_SPAN.finditer(masked)]
+
+
+# ===== វចនានុក្រមបញ្ចេញសំឡេងរបស់អ្នកប្រើ =====
+MAX_TEXT_AFTER_RULES = 20_000
+
+
+def _rule_pattern(find: str) -> str:
+    """ពាក្យឡាតាំង/លេខ ត្រូវផ្គូទាំងពាក្យ (cos មិនប៉ះ cost, arccos ឬពាក្យបញ្ជា \\cos)"""
+    pattern = re.escape(find)
+    if re.match(r"[A-Za-z]", find):
+        pattern = r"(?<![A-Za-z\\])" + pattern
+    elif re.match(r"[0-9០-៩]", find):
+        pattern = r"(?<![0-9០-៩])" + pattern
+    if re.search(r"[A-Za-z]$", find):
+        pattern += r"(?![A-Za-z])"
+    elif re.search(r"[0-9០-៩]$", find):
+        pattern += r"(?![0-9០-៩])"
+    return pattern
+
+
+def apply_custom_rules(text: str, rules: Optional[List[Tuple[str, str]]] = None) -> str:
+    """
+    ជំនួសពាក្យតាមច្បាប់ [(ពាក្យដើម, ការអាន), ...] មុនការ normalize ដោយមិនប៉ះប្លុកគណិតវិទ្យា $...$។
+    ពាក្យវែងឈ្នះមុន ហើយលទ្ធផលមិនត្រូវបានជំនួសម្តងទៀតដោយច្បាប់ផ្សេង។
+    """
+    unique = {find.strip().lower(): (find.strip(), spoken.strip()) for find, spoken in rules or [] if find.strip()}
+    if not unique:
+        return text
+    ordered = sorted(unique.values(), key=lambda r: len(r[0]), reverse=True)
+    pattern = re.compile("|".join(f"({_rule_pattern(find)})" for find, _ in ordered), re.IGNORECASE)
+
+    def replace(match) -> str:
+        find, spoken = ordered[match.lastindex - 1]
+        # ពាក្យឡាតាំងត្រូវមានដកឃ្លា ដើម្បីកុំឱ្យជាប់នឹងអថេរក្បែរនោះ
+        return f" {spoken} " if re.search(r"[A-Za-z]", find) else spoken
+
+    parts, last = [], 0
+    for start, end in math_spans(text):
+        parts += [pattern.sub(replace, text[last:start]), text[start:end]]
+        last = end
+    parts.append(pattern.sub(replace, text[last:]))
+    out = "".join(parts)
+    if len(out) > MAX_TEXT_AFTER_RULES:
+        raise ValueError("អត្ថបទវែងពេកបន្ទាប់ពីប្រើវចនានុក្រមបញ្ចេញសំឡេង។")
+    return re.sub(r"[^\S\n]+", " ", out).strip()
 
 
 # ចន្លោះ [a, b], [a, b), (a, b]

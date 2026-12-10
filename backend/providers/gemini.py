@@ -14,12 +14,14 @@ import time
 import urllib.error
 import urllib.request
 from array import array
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from .base import TTSProvider
 from .standard import FRAME_MS, SILENT_FRAME
 
 API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
+MAX_STYLE_CHARS = 200
 DEFAULT_MODEL = "gemini-3.8-flash-tts"
 DEFAULT_VOICE = "Cruz"
 REQUEST_TIMEOUT_S = 90
@@ -46,19 +48,59 @@ def _voice() -> str:
     return (os.getenv("GEMINI_TTS_VOICE") or "").strip() or DEFAULT_VOICE
 
 
-def _post(text: str, api_key: str) -> bytes:
-    """ហៅ Gemini ហើយត្រឡប់ទិន្នន័យសំឡេង (PCM ឆៅ ឬ WAV)។"""
-    payload = {
-        "contents": [{"parts": [{"text": text}]}],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": _voice()}}
+def _build_request(text: str, style: Optional[str]) -> Tuple[str, dict]:
+    """
+    គ្មានស្ទីល → generateContent។ មានស្ទីល → Interactions API ដែលមានវាល speech_metadata.style
+    ដាច់ដោយឡែក។ កុំដាក់ការណែនាំចូលក្នុងអត្ថបទ ព្រោះម៉ូដែលនឹងអានវាចេញសំឡេង។
+    """
+    if not style:
+        return f"{API_BASE}/{_model()}:generateContent", {
+            "contents": [{"parts": [{"text": text}]}],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {
+                    "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": _voice()}}
+                },
             },
-        },
+        }
+    return INTERACTIONS_URL, {
+        "model": _model(),
+        "input": [{
+            "type": "user_input",
+            "content": [{
+                "type": "text",
+                "text": text,
+                "annotations": [{"type": "speech_metadata", "style": style}],
+            }],
+        }],
+        "response_format": {"type": "audio"},
+        "generation_config": {"speech_config": [{"voice": _voice()}]},
     }
+
+
+def _audio_from_response(body: dict) -> bytes:
+    """ស្រង់សំឡេងពីចម្លើយ generateContent ឬ Interactions។"""
+    try:
+        if "steps" in body:
+            for step in body["steps"]:
+                if step.get("type") == "model_output":
+                    for item in step.get("content", []):
+                        if item.get("type") == "audio":
+                            return base64.b64decode(item["data"])
+        else:
+            for part in body["candidates"][0]["content"]["parts"]:
+                if "inlineData" in part:
+                    return base64.b64decode(part["inlineData"]["data"])
+    except (KeyError, IndexError, TypeError):
+        pass
+    raise RuntimeError("Gemini TTS មិនបានត្រឡប់សំឡេងទេ។")
+
+
+def _post(text: str, api_key: str, style: Optional[str] = None) -> bytes:
+    """ហៅ Gemini ហើយត្រឡប់ទិន្នន័យសំឡេង (PCM ឆៅ ឬ WAV)។"""
+    url, payload = _build_request(text, style)
     request = urllib.request.Request(
-        f"{API_BASE}/{_model()}:generateContent",
+        url,
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
     )
@@ -78,13 +120,7 @@ def _post(text: str, api_key: str) -> bytes:
                 time.sleep(min(MAX_RETRY_WAIT_S, wait + RETRY_BUFFER_S))
                 continue
             raise RuntimeError(f"Gemini TTS បរាជ័យ ({err.code}) {detail}".strip()) from None
-    try:
-        for part in body["candidates"][0]["content"]["parts"]:
-            if "inlineData" in part:
-                return base64.b64decode(part["inlineData"]["data"])
-    except (KeyError, IndexError, TypeError):
-        pass
-    raise RuntimeError("Gemini TTS មិនបានត្រឡប់សំឡេងទេ។")
+    return _audio_from_response(body)
 
 
 def _extract_pcm(audio: bytes) -> bytes:
@@ -155,9 +191,11 @@ async def _pcm_to_mp3(pcm: bytes) -> bytes:
     return out
 
 
-async def _synthesize_segment(text: str, api_key: str, semaphore: asyncio.Semaphore) -> bytes:
+async def _synthesize_segment(
+    text: str, api_key: str, semaphore: asyncio.Semaphore, style: Optional[str] = None
+) -> bytes:
     async with semaphore:
-        pcm = await asyncio.to_thread(_post, text, api_key)
+        pcm = await asyncio.to_thread(_post, text, api_key, style)
     return await _pcm_to_mp3(_clean_pcm(_extract_pcm(pcm)))
 
 
@@ -174,12 +212,14 @@ class GeminiProvider(TTSProvider):
         rate: str,
         pitch: str,
         volume: str = "+0%",
+        style_prompt: Optional[str] = None,
     ) -> bytes:
-        # Gemini មិនមានប៉ារ៉ាម៉ែត្រ rate/pitch/voice male-female ទេ — សំឡេង/សំនៀងកំណត់ដោយ GEMINI_TTS_VOICE ប៉ុណ្ណោះ (មិនបញ្ជូនសេចក្តីណែនាំស្ទីលទេ ព្រោះម៉ូដែលអានវាចេញសំឡេង)
+        # Gemini មិនមានប៉ារ៉ាម៉ែត្រ rate/pitch/voice male-female ទេ — សំឡេងកំណត់ដោយ GEMINI_TTS_VOICE ហើយសំនៀងដោយ style_prompt
+        style = " ".join((style_prompt or "").split())[:MAX_STYLE_CHARS] or None
         api_key = os.environ["GEMINI_API_KEY"].strip()
         semaphore = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
         clips = await asyncio.gather(
-            *(_synthesize_segment(text, api_key, semaphore) for text, _ in segments)
+            *(_synthesize_segment(text, api_key, semaphore, style) for text, _ in segments)
         )
         output = bytearray()
         for index, (clip, (_, pause)) in enumerate(zip(clips, segments)):

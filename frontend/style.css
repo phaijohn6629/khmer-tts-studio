@@ -26,6 +26,12 @@
   --amber-bg: #3a3020;
   --red: #f28b82;
   --red-bg: #3c2425;
+
+  /* ស្រទាប់ផ្ទៃ៖ ពន្លឺគែមលើ + ស្រមោល */
+  --edge: inset 0 1px 0 rgba(255, 255, 255, .06);
+  --lift-1: var(--edge), 0 1px 2px rgba(0, 0, 0, .3);
+  --lift-2: var(--edge), 0 2px 4px rgba(0, 0, 0, .28), 0 12px 28px -14px rgba(0, 0, 0, .7);
+  --ease: cubic-bezier(.2, .7, .3, 1);
 }
 
 /* ===== មូលដ្ឋាន ===== */
@@ -63,7 +69,6 @@ h1, h2, h3 { font-size: 14px; font-weight: 600; }
 button.nav-item:hover { background: var(--raised); color: var(--text); }
 .nav-item[aria-current="page"], button.nav-item[aria-current="page"]:hover { background: var(--accent-soft); color: #fff; font-weight: 600; }
 .nav-item[aria-current="page"] svg { color: var(--primary); }
-.nav-item.soon { color: #80868b; cursor: default; font-size: 13px; }
 .nav-item span { flex: 1; }
 .soon-pill { font-style: normal; font-size: 10px; font-weight: 600; padding: 0 7px; border-radius: 99px; border: 1px solid var(--border); background: var(--raised); color: var(--text-faint); white-space: nowrap; }
 .sidebar-footer { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
@@ -135,7 +140,6 @@ input::placeholder, textarea::placeholder { color: #8e949a; }
 .stats { gap: 18px; }
 .preview { border-color: rgba(79, 142, 247, .5); }
 .preview h3 { color: var(--accent); font-size: 12.5px; }
-#normalizeOut { white-space: pre-wrap; font-size: 16px; line-height: 1.8; background: var(--input); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; max-height: 240px; overflow-y: auto; }
 
 /* ===== Voice Cloning ===== */
 .clone { width: 100%; max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; flex-shrink: 0; }
@@ -179,6 +183,31 @@ body[data-view="batch"] .text-actions { display: none; }
 .batch-progress progress::-webkit-progress-value { background: var(--primary); }
 .batch-progress progress::-moz-progress-bar { background: var(--primary); }
 
+.prepare-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.prepare-row .btn-accent { flex: 1; }
+#batchBar .action-tools { flex-wrap: wrap; }
+
+/* ===== Audio History ===== */
+body:not([data-view="history"]) #historyView,
+body[data-view="history"] #editorView,
+body[data-view="history"] #studioBar,
+body[data-view="history"] .text-actions { display: none; }
+#historyView { width: 100%; max-width: 860px; margin: 0 auto; flex-shrink: 0; }
+.history-item { display: flex; flex-direction: column; gap: 8px; padding: 14px; }
+.history-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.history-text { font-size: 14px; overflow-wrap: anywhere; }
+.history-item audio { width: 100%; height: 36px; }
+
+/* ===== វចនានុក្រមបញ្ចេញសំឡេង ===== */
+.drawer { position: fixed; inset: 0; z-index: 40; display: flex; justify-content: flex-end; background: rgba(0, 0, 0, .65); }
+.drawer-box { display: flex; flex-direction: column; gap: 12px; width: min(400px, 100%); height: 100%; overflow-y: auto; padding: 22px; background: var(--surface); border-left: 1px solid var(--border); }
+.drawer-box > * { flex-shrink: 0; }
+.drawer-box .card-head { margin-bottom: 0; }
+.dict-actions { display: flex; gap: 8px; }
+.dict-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.dict-list li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--input); }
+.dict-rule { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
 /* ===== របារសកម្មភាព ===== */
 .dock { border-top: 1px solid var(--border); background: var(--surface); padding: 14px 28px 16px; display: flex; flex-direction: column; gap: 12px; }
 .dock > * { width: 100%; max-width: 860px; margin: 0 auto; }
@@ -200,13 +229,13 @@ body[data-view="batch"] .text-actions { display: none; }
 .status-row:not(:has(p:not(:empty))) { display: none; }
 
 /* ===== Take A / B ===== */
-.take { min-width: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--input); padding: 10px 12px; }
+.take { min-width: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--input); padding: 10px 12px; box-shadow: var(--lift-2); transition: border-color .2s, background-color .2s; }
 .take.playing { border-color: var(--primary); background: var(--accent-soft); }
 .take-head, .take-title, .take-body, .take-dl { display: flex; align-items: center; gap: 8px; }
 .take-head { justify-content: space-between; margin-bottom: 6px; }
 .take-title { min-width: 0; }
 .take-tag { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--primary); color: #fff; font-size: 12px; font-weight: 700; flex-shrink: 0; }
-.take-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-muted); }
+.take-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-muted); }
 .take-dl { gap: 4px; flex-shrink: 0; }
 .take-body { gap: 12px; }
 .take-time { flex-shrink: 0; min-width: 68px; text-align: right; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
@@ -216,9 +245,10 @@ body[data-view="batch"] .text-actions { display: none; }
 .dl-btn { border: 1px solid var(--border); background: var(--raised); border-radius: 6px; padding: 1px 9px; font-size: 11px; font-weight: 600; transition: .15s; }
 .dl-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--accent); }
 .dl-btn:disabled { opacity: .45; }
-/* app.js គូររលកសំឡេងដោយពណ៌សម្រាប់ផ្ទៃភ្លឺ — filter បម្លែងឱ្យត្រូវនឹងផ្ទៃងងឹត */
-.wave { flex: 1; width: 0; min-width: 0; height: 44px; cursor: pointer; filter: invert(1) hue-rotate(180deg) brightness(1.5); }
-.take.empty .wave { opacity: .6; }
+.wave { flex: 1; width: 0; min-width: 0; height: 44px; cursor: pointer; }
+/* មុនមានសំឡេង៖ បង្ហាញបន្ទាត់ចំនុចៗ */
+.take.empty .wave { background: repeating-linear-gradient(90deg, var(--border) 0 3px, transparent 3px 5px) center / 100% 2px no-repeat; cursor: default; }
+.take-audio:not(.hidden) { width: 100%; height: 32px; margin-top: 6px; }
 
 /* ===== ស្លាយឌើរ និងកុងតាក់ ===== */
 .value-pill { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--input); border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; }
@@ -285,6 +315,63 @@ details[open] summary svg { transform: rotate(180deg); }
   .sidebar { position: fixed; z-index: 31; top: 0; bottom: 0; left: 0; width: 260px; transform: translateX(-100%); visibility: hidden; transition: .2s; }
   body.sidebar-open .sidebar { transform: none; visibility: visible; }
   body.sidebar-open .backdrop { display: block; position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .6); }
+}
+
+/* ===== ជម្រៅស្រទាប់ ===== */
+.card { box-shadow: var(--lift-2); transition: border-color .2s var(--ease), box-shadow .2s var(--ease); }
+.controls .card:hover { border-color: var(--border-input); }
+.editor:focus-within { box-shadow: var(--edge), 0 0 0 3px rgba(79, 142, 247, .22), 0 16px 36px -16px rgba(0, 0, 0, .75); }
+.dock { box-shadow: var(--edge), 0 -10px 28px -18px rgba(0, 0, 0, .8); position: relative; }
+.server-card, .chip, .dl-btn, .tool-btn { box-shadow: var(--lift-1); }
+.field { box-shadow: inset 0 1px 3px rgba(0, 0, 0, .35); transition: border-color .18s var(--ease), box-shadow .18s var(--ease); }
+.field:hover:not(:disabled):not(:focus) { border-color: var(--border-hover); }
+.nav-item, .server-card, .chip, .btn, .dl-btn, .tool-btn, .slot-btn, .tab-btn, .play-btn, .link-btn { transition: background-color .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease), box-shadow .18s var(--ease), transform .12s var(--ease); }
+.btn { box-shadow: var(--lift-1); }
+.btn:hover:not(:disabled), .chip:hover, .tool-btn:hover { transform: translateY(-1px); }
+.btn:active:not(:disabled), .chip:active, .tool-btn:active, .play-btn:active:not(:disabled), .dl-btn:active:not(:disabled) { transform: translateY(1px) scale(.98); }
+.btn-accent, .play-btn:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 2px 4px rgba(0, 0, 0, .3), 0 6px 16px -8px rgba(79, 142, 247, .85); }
+.btn-primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 -2px 0 rgba(0, 0, 0, .18), 0 2px 4px rgba(0, 0, 0, .35), 0 10px 22px -8px rgba(79, 142, 247, .75); transition: background-color .18s var(--ease), transform .12s var(--ease), box-shadow .18s var(--ease); }
+.btn-primary:active:not(:disabled) { transform: translateY(1px) scale(.99); }
+.btn-primary:disabled:not(.loading) { box-shadow: var(--edge); }
+
+/* ===== របារបញ្ចូលរហ័ស ===== */
+.editor-toolbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface); box-shadow: var(--edge); }
+.tool-btn { padding: 3px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--raised); font-size: 12px; font-weight: 500; }
+.tool-btn:hover { border-color: var(--primary); background: var(--raised-hover); }
+.tool-clear { margin-left: auto; }
+.tool-clear:hover { border-color: var(--red); background: var(--red-bg); color: var(--red); }
+
+/* ===== ផ្ទាំងមើលជាមុន ===== */
+.preview .card-head { flex-wrap: wrap; }
+.preview-tabs { margin-left: auto; }
+.tab-btn { padding: 2px 11px; border-radius: 7px; border: 1px solid transparent; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.tab-btn:hover { color: #fff; }
+.tab-btn[aria-selected="true"] { background: var(--accent-soft); border-color: var(--primary); color: #fff; }
+.preview-out { white-space: pre-wrap; font-size: 16px; line-height: 1.8; background: var(--input); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; max-height: 240px; overflow: auto; }
+.preview-out .katex-display { margin: .5em 0; }
+.pause-chip { display: inline-block; margin: 0 3px; padding: 0 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 600; }
+
+/* ===== Equalizer និងពន្លឺពេលកំពុងបង្កើត/លេង ===== */
+.eq { display: none; align-items: flex-end; gap: 2px; height: 14px; flex-shrink: 0; }
+.eq i { width: 3px; height: 100%; border-radius: 2px; background: currentColor; transform-origin: bottom; animation: eq .9s ease-in-out infinite; }
+.eq i:nth-child(2) { animation-delay: -.55s; }
+.eq i:nth-child(3) { animation-delay: -.25s; }
+.eq i:nth-child(4) { animation-delay: -.75s; }
+.btn-primary.loading .eq, .btn-primary.playing .eq, .take.playing .eq, .take.generating .eq { display: inline-flex; }
+.btn-primary.playing .icon-play { display: none; }
+.take .eq { color: var(--accent); }
+.btn-primary.loading, .btn-primary.playing { animation: glow-button 1.8s ease-in-out infinite; }
+.btn-primary.loading:disabled { opacity: .92; }
+.take.playing, .take.generating { animation: glow-card 2s ease-in-out infinite; }
+.take.generating { border-color: var(--primary); }
+@keyframes eq { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+@keyframes glow-button {
+  0%, 100% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 0 0 0 rgba(138, 180, 248, .35), 0 8px 22px -8px rgba(79, 142, 247, .7); }
+  50% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 0 0 5px rgba(138, 180, 248, .12), 0 8px 30px -4px rgba(79, 142, 247, .95); }
+}
+@keyframes glow-card {
+  0%, 100% { box-shadow: var(--edge), 0 0 0 1px rgba(79, 142, 247, .2), 0 0 12px -4px rgba(79, 142, 247, .4); }
+  50% { box-shadow: var(--edge), 0 0 0 2px rgba(138, 180, 248, .3), 0 0 22px -2px rgba(79, 142, 247, .6); }
 }
 
 /* ត្រូវនៅចុងក្រោយ ដើម្បីឈ្នះលើ display ផ្សេងៗ */

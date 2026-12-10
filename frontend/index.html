@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body data-view="tts">
@@ -34,10 +35,9 @@
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg><span>Batch / Lesson Mode</span>
         </button>
 
-        <p class="nav-heading">Coming soon</p>
-        <div class="nav-item soon" aria-disabled="true">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Audio History</span><em class="soon-pill">Soon</em>
-        </div>
+        <button type="button" class="nav-item" data-view="history">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Audio History</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -82,6 +82,12 @@
             <!-- កម្មវិធីនិពន្ធ -->
             <div id="editorView" class="stack">
               <div class="card editor">
+                <div class="editor-toolbar" role="toolbar" aria-label="បញ្ចូលរហ័ស">
+                  <button type="button" class="tool-btn" data-insert="[pause: 0.5s]" title="បញ្ចូលការផ្អាក 0.5 វិនាទី">+ ឈប់ 0.5s</button>
+                  <button type="button" class="tool-btn" data-insert="[pause: 1.0s]" title="បញ្ចូលការផ្អាក 1 វិនាទី">+ ឈប់ 1.0s</button>
+                  <button type="button" id="insertMathBtn" class="tool-btn" title="ដាក់អក្សរដែលបានជ្រើសក្នុង $...$">រូបមន្ត $...$</button>
+                  <button type="button" id="toolbarClearBtn" class="tool-btn tool-clear">សម្អាត (Clear)</button>
+                </div>
                 <label for="textInput" class="sr-only">អត្ថបទខ្មែរ</label>
                 <textarea id="textInput" maxlength="5000" spellcheck="false"
                   placeholder="សូមវាយ ឬបិទភ្ជាប់អត្ថបទភាសាខ្មែរនៅទីនេះ… ឧ. x^2 + 3 = 7។"></textarea>
@@ -98,9 +104,14 @@
               <div id="normalizePanel" class="card preview hidden">
                 <div class="card-head">
                   <h3>នឹងត្រូវអានជា</h3>
+                  <div class="segmented preview-tabs" role="tablist" aria-label="ប្រភេទការមើលជាមុន">
+                    <button type="button" class="tab-btn" role="tab" data-tab="spoken" aria-selected="true" aria-controls="normalizeOut">អត្ថបទអាន</button>
+                    <button type="button" class="tab-btn" role="tab" data-tab="math" aria-selected="false" aria-controls="mathOut">រូបមន្ត (Math)</button>
+                  </div>
                   <button type="button" id="normalizeClose" class="link-btn">បិទ</button>
                 </div>
-                <p id="normalizeOut"></p>
+                <p id="normalizeOut" class="preview-out" role="tabpanel"></p>
+                <div id="mathOut" class="preview-out hidden" role="tabpanel"></div>
               </div>
 
               <p class="hint">៖ ឈប់ខ្លី • ។ ឈប់មធ្យម • ចុះបន្ទាត់ ឈប់វែង</p>
@@ -128,7 +139,10 @@
                     <input type="text" id="customInstructionInput" class="field" maxlength="500" placeholder="ឧ. និយាយដូចកំពុងពន្យល់សិស្សថ្នាក់ទី ៧" />
                   </div>
                 </div>
-                <button type="button" id="prepareBtn" class="btn btn-accent btn-block">Prepare Script (រៀបចំស្គ្រីប)</button>
+                <div class="prepare-row">
+                  <button type="button" id="prepareBtn" class="btn btn-accent">Prepare Script (រៀបចំស្គ្រីប)</button>
+                  <button type="button" id="fastSplitBtn" class="btn" title="បំបែកស្គ្រីបភ្លាមៗ ដោយមិនប្រើ AI និងមិនអស់កូតា">កាត់រហ័ស (Fast Split)</button>
+                </div>
                 <p id="prepareStatus" class="status" aria-live="polite"></p>
               </section>
 
@@ -136,6 +150,13 @@
                 <div class="card-head chunk-section-head"><h3>២. ពិនិត្យ និងកែកំណាត់</h3><span id="batchModeLabel" class="soon-pill"></span></div>
                 <div id="chunkList" class="stack"></div>
               </section>
+            </div>
+
+            <!-- ===== Audio History ===== -->
+            <div id="historyView" class="stack">
+              <p class="hint">សំឡេង ២៥ ចុងក្រោយ រក្សាទុកក្នុង Browser នេះប៉ុណ្ណោះ។</p>
+              <p id="historyStatus" class="status" aria-live="polite"></p>
+              <div id="historyList" class="stack"></div>
             </div>
 
             <!-- Voice Cloning (app.js បង្ហាញតែពេលជ្រើស VoxCPM2) -->
@@ -171,7 +192,7 @@
               </div>
               <button type="button" id="generateBtn" class="btn-primary">
                 <svg class="icon-play" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
-                <span class="spinner" aria-hidden="true"></span>
+                <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
                 <span id="generateLabel">Generate Speech (បង្កើតសំឡេង)</span>
               </button>
             </div>
@@ -191,6 +212,8 @@
               <div class="action-tools">
                 <button type="button" id="stopBatchBtn" class="btn" disabled>Stop / Pause</button>
                 <button type="button" id="zipBtn" class="btn" disabled>Download All (.zip)</button>
+                <button type="button" id="mergeBtn" class="btn" disabled>Download Merged MP3</button>
+                <button type="button" id="srtBtn" class="btn" disabled>Download Subtitles (.srt)</button>
               </div>
               <button type="button" id="generateAllBtn" class="btn-primary" disabled>
                 <span class="spinner" aria-hidden="true"></span>
@@ -203,6 +226,10 @@
 
         <!-- ===== ជួរស្តាំ៖ ការគ្រប់គ្រង ===== -->
         <aside class="controls">
+          <button type="button" id="dictBtn" class="btn btn-block" aria-haspopup="dialog">
+            វចនានុក្រមបញ្ចេញសំឡេង (Pronunciation Dictionary) <span id="dictCount" class="soon-pill">0</span>
+          </button>
+
           <section class="card">
             <div class="card-head"><h3>Engine &amp; Voice</h3></div>
             <div class="stack">
@@ -244,9 +271,9 @@
               <div>
                 <div class="label-row">
                   <label for="stylePromptInput" class="label">ការណែនាំស្ទីលសំឡេង</label>
-                  <em class="soon-pill">Soon</em>
                 </div>
-                <input type="text" id="stylePromptInput" class="field" placeholder="ឧ. និយាយយឺតៗ ដោយភាពរួសរាយ…" disabled />
+                <input type="text" id="stylePromptInput" class="field" maxlength="200" placeholder="ឧ. និយាយយឺតៗ ដោយភាពរួសរាយ…" />
+                <p id="styleHint" class="warn-hint hidden">ប្រើបានតែជាមួយម៉ាស៊ីន Gemini</p>
               </div>
               <div id="stabilityGroup">
                 <div class="label-row">
@@ -310,6 +337,7 @@
         <div class="take-title">
           <span class="take-tag"></span>
           <span class="take-meta">មិនទាន់មានសំឡេង</span>
+          <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         </div>
         <div class="take-dl">
           <button type="button" class="dl-btn" data-fmt="mp3" disabled>MP3</button>
@@ -321,7 +349,7 @@
           <svg class="ic-play" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
           <svg class="ic-pause hidden" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
         </button>
-        <canvas class="wave"></canvas>
+        <div class="wave" title="ចុចលើរលកសំឡេងដើម្បីរំលងទៅចំណុចនោះ"></div>
         <span class="take-time">0:00 / 0:00</span>
       </div>
       <audio class="take-audio hidden" preload="auto"></audio>
@@ -340,6 +368,33 @@
       <p class="chunk-error warn-hint hidden"></p>
     </article>
   </template>
+
+  <!-- ===== វចនានុក្រមបញ្ចេញសំឡេង ===== -->
+  <div id="dictDrawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="dictTitle">
+    <div class="drawer-box">
+      <div class="card-head">
+        <h2 id="dictTitle">វចនានុក្រមបញ្ចេញសំឡេង</h2>
+        <button type="button" id="dictClose" class="link-btn" aria-label="បិទ">✕</button>
+      </div>
+      <p class="hint">ជំនួសពាក្យមុនពេលអាន។ ច្បាប់មិនប៉ះរូបមន្តក្នុង $...$ ទេ។</p>
+      <form id="dictForm" class="stack">
+        <div>
+          <label for="dictFind" class="label">ពាក្យក្នុងអត្ថបទ</label>
+          <input type="text" id="dictFind" class="field" maxlength="60" placeholder="ឧ. log" autocomplete="off" required />
+        </div>
+        <div>
+          <label for="dictReplace" class="label">អានជា</label>
+          <input type="text" id="dictReplace" class="field" maxlength="120" placeholder="ឧ. ឡូការីត" autocomplete="off" required />
+        </div>
+        <div class="dict-actions">
+          <button type="submit" id="dictSave" class="btn btn-accent">បន្ថែម</button>
+          <button type="button" id="dictCancel" class="btn hidden">បោះបង់</button>
+        </div>
+      </form>
+      <p id="dictMsg" class="status" aria-live="polite"></p>
+      <ul id="dictList" class="dict-list"></ul>
+    </div>
+  </div>
 
   <!-- ===== Settings Modal ===== -->
   <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -363,6 +418,8 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/wavesurfer.js@7.8.16/dist/wavesurfer.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -4,19 +4,27 @@ import re
 import shutil
 import uuid
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from audio_post import ffmpeg_available
 from quota import check_quota, log_usage
 from rate_limit import check_script_rate_limit
 from providers.voxcpm import _api_url, resolve_remote_url, validate_remote_url
 from script_director import prepare_script
-from text_processor import normalize_math_and_numbers
-from tts_engine import DEFAULT_PITCH, DEFAULT_RATE, synthesize_khmer_speech
+from text_processor import normalize_keeping_pause_tags
+from tts_engine import (
+    DEFAULT_PITCH,
+    DEFAULT_RATE,
+    build_srt,
+    merge_chunks,
+    merged_mp3,
+    synthesize_khmer_speech,
+)
 
 app = FastAPI(title="Khmer TTS Studio API")
 
@@ -31,6 +39,13 @@ app.add_middleware(
 UPLOADED_VOICES_DIR = Path(__file__).resolve().parent / "uploaded_voices"
 UPLOADED_VOICES_DIR.mkdir(parents=True, exist_ok=True)
 MAX_VOICE_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB
+MAX_MERGE_CHUNKS = 300
+MAX_MERGE_BYTES = 80 * 1024 * 1024  # 80 MB
+
+
+class PronunciationRule(BaseModel):
+    find: str = Field(..., min_length=1, max_length=60)
+    replace: str = Field(..., min_length=1, max_length=120)
 
 
 class TTSRequest(BaseModel):
@@ -45,11 +60,14 @@ class TTSRequest(BaseModel):
     cfg_value: float = Field(default=2.0, ge=1.0, le=3.0)
     voice_style: Optional[str] = Field(default=None, pattern="^narrator$")
     colab_url: Optional[str] = Field(default=None, max_length=200)
+    style_prompt: Optional[str] = Field(default=None, max_length=200)  # ប្រើតែជាមួយ Gemini
+    custom_rules: List[PronunciationRule] = Field(default_factory=list, max_length=100)
 
 
 class NormalizeRequest(BaseModel):
     text: str = Field(..., max_length=5000)
     engine: str = Field(default="standard", pattern="^(standard|google|gemini|voxcpm)$")
+    custom_rules: List[PronunciationRule] = Field(default_factory=list, max_length=100)
 
 
 class ScriptPrepareRequest(BaseModel):
@@ -57,6 +75,7 @@ class ScriptPrepareRequest(BaseModel):
     persona: str = Field(default="teacher", pattern="^(teacher|storyteller|news|custom)$")
     custom_instruction: str = Field(default="", max_length=500)
     max_chars: int = Field(default=200, ge=50, le=1000)
+    mode: str = Field(default="ai", pattern="^(ai|fast)$")
 
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -74,17 +93,60 @@ def health_check(request: Request):
 @app.post("/api/normalize")
 def normalize_preview(req: NormalizeRequest):
     """មើលជាមុនថា លេខ និងសមីការនឹងត្រូវអានជាខ្មែរដូចម្តេច (មិនប្រើ TTS)"""
-    return {"normalized": normalize_math_and_numbers(req.text, req.engine)}
+    rules = [(r.find, r.replace) for r in req.custom_rules]
+    try:
+        return {"normalized": normalize_keeping_pause_tags(req.text, req.engine, rules)}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post("/api/script/prepare")
 def prepare_batch_script(req: ScriptPrepareRequest, request: Request):
-    """Batch / Lesson Mode៖ រៀបចំស្គ្រីបវែងជាកំណាត់ៗ (Gemini ឬ fallback)"""
-    check_script_rate_limit(request)
-    result = prepare_script(req.text, req.persona, req.custom_instruction, req.max_chars)
+    """Batch / Lesson Mode៖ រៀបចំស្គ្រីបវែងជាកំណាត់ៗ (Gemini ឬ fallback) — mode="fast" មិនប្រើ Gemini"""
+    if req.mode != "fast":  # កាត់រហ័សមិនប្រើកូតា API ទេ
+        check_script_rate_limit(request)
+    result = prepare_script(req.text, req.persona, req.custom_instruction, req.max_chars, req.mode)
     if not result["chunks"]:
         raise HTTPException(status_code=400, detail="អត្ថបទមិនអាចទទេបានទេ។")
     return result
+
+
+@app.post("/api/audio/merge")
+async def merge_audio(
+    files: List[UploadFile] = File(...),
+    texts: str = Form(...),  # JSON list ត្រូវនឹងលំដាប់ files
+    output: str = Form("mp3", pattern="^(mp3|srt)$"),
+):
+    """Batch Mode៖ បញ្ចូលសំឡេងកំណាត់ទាំងអស់ជា MP3 តែមួយ ឬបង្កើតចំណងជើងរង .srt ដែលត្រូវពេលគ្នា"""
+    try:
+        captions = json.loads(texts)
+        valid = isinstance(captions, list) and all(isinstance(t, str) for t in captions)
+    except ValueError:
+        valid = False
+    if not valid or len(captions) != len(files):
+        raise HTTPException(status_code=400, detail="ចំនួនអត្ថបទមិនត្រូវនឹងចំនួនសំឡេង។")
+    if len(files) > MAX_MERGE_CHUNKS:
+        raise HTTPException(status_code=400, detail=f"កំណាត់ច្រើនពេក (អតិបរមា {MAX_MERGE_CHUNKS})។")
+    if not ffmpeg_available():
+        raise HTTPException(status_code=500, detail="រកមិនឃើញ FFmpeg នៅលើម៉ាស៊ីន Server ទេ។")
+
+    clips, total = [], 0
+    for upload in files:
+        data = await upload.read()
+        total += len(data)
+        if not data:
+            raise HTTPException(status_code=400, detail="ឯកសារសំឡេងទទេ មិនអាចប្រើបានទេ។")
+        if total > MAX_MERGE_BYTES:
+            raise HTTPException(status_code=400, detail="សំឡេងសរុបធំពេក (អតិបរមា 80MB)។")
+        clips.append(data)
+
+    try:
+        if output == "srt":
+            _, timings = await merge_chunks(clips, captions)
+            return Response(content=build_srt(captions, timings), media_type="application/x-subrip")
+        return Response(content=await merged_mp3(clips, captions), media_type="audio/mpeg")
+    except RuntimeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/api/status")
@@ -229,6 +291,8 @@ async def generate_tts(req: TTSRequest):
             cfg_value=req.cfg_value,
             voice_style=req.voice_style,
             remote_url=await resolve_remote_url(req.colab_url),
+            style_prompt=req.style_prompt,
+            custom_rules=[(r.find, r.replace) for r in req.custom_rules],
         )
 
         log_usage(req.uid, req.engine, char_count)
