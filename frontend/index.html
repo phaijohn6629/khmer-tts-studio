@@ -30,13 +30,13 @@
         <button type="button" class="nav-item" data-view="math">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 5H7l6 7-6 7h10"/></svg><span>Math Preview</span>
         </button>
+        <button type="button" class="nav-item" data-view="batch">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg><span>Batch / Lesson Mode</span>
+        </button>
 
         <p class="nav-heading">Coming soon</p>
         <div class="nav-item soon" aria-disabled="true">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Audio History</span><em class="soon-pill">Soon</em>
-        </div>
-        <div class="nav-item soon" aria-disabled="true">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg><span>Batch / Lesson Mode</span><em class="soon-pill">Soon</em>
         </div>
       </nav>
 
@@ -106,6 +106,38 @@
               <p class="hint">៖ ឈប់ខ្លី • ។ ឈប់មធ្យម • ចុះបន្ទាត់ ឈប់វែង</p>
             </div>
 
+            <!-- ===== Batch / Lesson Mode ===== -->
+            <div id="batchView" class="stack">
+              <section class="card stack">
+                <div class="card-head"><h3>១. បញ្ចូលស្គ្រីប</h3><span id="batchCharCount" class="hint">0 / 20,000 តួអក្សរ</span></div>
+                <label for="batchInput" class="sr-only">ស្គ្រីបវែង</label>
+                <textarea id="batchInput" class="field batch-input" maxlength="20000" spellcheck="false"
+                  placeholder="បិទភ្ជាប់ស្គ្រីបមេរៀនវែងនៅទីនេះ… រូបមន្ត $...$ ត្រូវបានរក្សាដដែល។"></textarea>
+                <div class="batch-options">
+                  <div>
+                    <label for="personaSelect" class="label">ស្ទីលអ្នកនិយាយ</label>
+                    <select id="personaSelect" class="field">
+                      <option value="teacher">គ្រូបង្រៀន</option>
+                      <option value="storyteller">អ្នកនិទានរឿង</option>
+                      <option value="news">អ្នកអានព័ត៌មាន</option>
+                      <option value="custom">កំណត់ផ្ទាល់ខ្លួន</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="customInstructionInput" class="label">ការណែនាំបន្ថែម (ស្រេចចិត្ត)</label>
+                    <input type="text" id="customInstructionInput" class="field" maxlength="500" placeholder="ឧ. និយាយដូចកំពុងពន្យល់សិស្សថ្នាក់ទី ៧" />
+                  </div>
+                </div>
+                <button type="button" id="prepareBtn" class="btn btn-accent btn-block">Prepare Script (រៀបចំស្គ្រីប)</button>
+                <p id="prepareStatus" class="status" aria-live="polite"></p>
+              </section>
+
+              <section id="chunkSection" class="stack hidden">
+                <div class="card-head chunk-section-head"><h3>២. ពិនិត្យ និងកែកំណាត់</h3><span id="batchModeLabel" class="soon-pill"></span></div>
+                <div id="chunkList" class="stack"></div>
+              </section>
+            </div>
+
             <!-- Voice Cloning (app.js បង្ហាញតែពេលជ្រើស VoxCPM2) -->
             <section id="voiceClonePanel" class="card clone hidden">
               <div class="card-head"><h3>ក្លូនសំឡេង (Voice Cloning)</h3></div>
@@ -147,6 +179,25 @@
               <p id="statusMsg" class="status" aria-live="polite"></p>
               <p id="statusText" class="status" aria-live="polite"></p>
             </div>
+          </div>
+
+          <!-- ===== Batch៖ ជួរបង្កើតសំឡេង ===== -->
+          <div id="batchBar" class="dock">
+            <div class="batch-progress">
+              <progress id="batchProgress" value="0" max="1" aria-label="វឌ្ឍនភាព"></progress>
+              <span id="batchProgressText">0 / 0 completed</span>
+            </div>
+            <div class="action-bar">
+              <div class="action-tools">
+                <button type="button" id="stopBatchBtn" class="btn" disabled>Stop / Pause</button>
+                <button type="button" id="zipBtn" class="btn" disabled>Download All (.zip)</button>
+              </div>
+              <button type="button" id="generateAllBtn" class="btn-primary" disabled>
+                <span class="spinner" aria-hidden="true"></span>
+                <span>Generate All (បង្កើតសំឡេងទាំងអស់)</span>
+              </button>
+            </div>
+            <p id="batchStatus" class="status" aria-live="polite"></p>
           </div>
         </main>
 
@@ -277,6 +328,19 @@
     </div>
   </template>
 
+  <template id="chunkTpl">
+    <article class="card chunk">
+      <div class="chunk-head">
+        <span class="take-tag chunk-num"></span>
+        <span class="chunk-badge"></span>
+        <button type="button" class="btn chunk-regen">Re-generate</button>
+      </div>
+      <textarea class="field chunk-text" maxlength="5000" rows="3" spellcheck="false" aria-label="អត្ថបទកំណាត់"></textarea>
+      <audio class="chunk-audio hidden" controls preload="metadata"></audio>
+      <p class="chunk-error warn-hint hidden"></p>
+    </article>
+  </template>
+
   <!-- ===== Settings Modal ===== -->
   <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="card modal-box">
@@ -298,6 +362,7 @@
     </div>
   </div>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

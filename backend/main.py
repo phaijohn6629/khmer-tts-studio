@@ -12,7 +12,9 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from quota import check_quota, log_usage
+from rate_limit import check_script_rate_limit
 from providers.voxcpm import _api_url, resolve_remote_url, validate_remote_url
+from script_director import prepare_script
 from text_processor import normalize_math_and_numbers
 from tts_engine import DEFAULT_PITCH, DEFAULT_RATE, synthesize_khmer_speech
 
@@ -50,6 +52,13 @@ class NormalizeRequest(BaseModel):
     engine: str = Field(default="standard", pattern="^(standard|google|gemini|voxcpm)$")
 
 
+class ScriptPrepareRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=20000)
+    persona: str = Field(default="teacher", pattern="^(teacher|storyteller|news|custom)$")
+    custom_instruction: str = Field(default="", max_length=500)
+    max_chars: int = Field(default=200, ge=50, le=1000)
+
+
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 
@@ -66,6 +75,16 @@ def health_check(request: Request):
 def normalize_preview(req: NormalizeRequest):
     """មើលជាមុនថា លេខ និងសមីការនឹងត្រូវអានជាខ្មែរដូចម្តេច (មិនប្រើ TTS)"""
     return {"normalized": normalize_math_and_numbers(req.text, req.engine)}
+
+
+@app.post("/api/script/prepare")
+def prepare_batch_script(req: ScriptPrepareRequest, request: Request):
+    """Batch / Lesson Mode៖ រៀបចំស្គ្រីបវែងជាកំណាត់ៗ (Gemini ឬ fallback)"""
+    check_script_rate_limit(request)
+    result = prepare_script(req.text, req.persona, req.custom_instruction, req.max_chars)
+    if not result["chunks"]:
+        raise HTTPException(status_code=400, detail="អត្ថបទមិនអាចទទេបានទេ។")
+    return result
 
 
 @app.get("/api/status")

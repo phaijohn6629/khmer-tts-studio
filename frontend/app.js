@@ -538,6 +538,34 @@ function describeTake() {
   return parts.join(" · ");
 }
 
+// ការកំណត់សំឡេងបច្ចុប្បន្ន (ប្រើរួមដោយ Text to Speech និង Batch Mode)
+function currentVoiceSettings() {
+  const isVox = engineSelect.value === "voxcpm";
+  const narrator = voiceSelect.value === "narrator";
+  return {
+    voice: narrator ? "male" : voiceSelect.value,
+    voice_style: narrator ? "narrator" : null,
+    rate: speedToRate(rateRange.value),
+    pitch: formatSigned(pitchRange.value, "Hz"),
+    cfg_value: Number(cfgRange.value),
+    studio: studioToggle.checked,
+    engine: engineSelect.value,
+    uid: currentUid,
+    clone_voice_id: isVox ? $("cloneVoiceSelect")?.value || null : null,
+    // ផ្ញើ Colab URL តែពេលវាដំណើរការ — បើមិនដូច្នោះ Backend ប្រើ Backup
+    colab_url: isVox && colabUrl && colabOnline ? colabUrl : null,
+  };
+}
+
+async function readErrorMessage(response) {
+  const err = await response.json().catch(() => ({}));
+  if (typeof err.detail === "string") return err.detail;
+  if (err.detail && typeof err.detail === "object") {
+    return err.detail.reason || err.detail.message || "អ្នកបានប្រើប្រាស់អស់កូតាកំណត់ហើយ។";
+  }
+  return "មានបញ្ហាក្នុងការភ្ជាប់ទៅ Server។";
+}
+
 generateBtn.addEventListener("click", async () => {
   const text = textInput.value.trim();
   if (!text) {
@@ -546,9 +574,6 @@ generateBtn.addEventListener("click", async () => {
   }
 
   const slot = slots[targetSlot];
-  const isVox = engineSelect.value === "voxcpm";
-  const cloneId = isVox ? $("cloneVoiceSelect")?.value || null : null;
-  const narrator = voiceSelect.value === "narrator";
   const meta = describeTake();
 
   generateBtn.disabled = true;
@@ -559,35 +584,10 @@ generateBtn.addEventListener("click", async () => {
     const response = await fetchWithWakeupNotice(API_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text,
-        voice: narrator ? "male" : voiceSelect.value,
-        voice_style: narrator ? "narrator" : null,
-        rate: speedToRate(rateRange.value),
-        pitch: formatSigned(pitchRange.value, "Hz"),
-        cfg_value: Number(cfgRange.value),
-        studio: studioToggle.checked,
-        engine: engineSelect.value,
-        uid: currentUid,
-        clone_voice_id: cloneId,
-        // ផ្ញើ Colab URL តែពេលវាដំណើរការ — បើមិនដូច្នោះ Backend ប្រើ Backup
-        colab_url: isVox && colabUrl && colabOnline ? colabUrl : null,
-      }),
+      body: JSON.stringify({ text, ...currentVoiceSettings() }),
     });
 
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      let msg = "មានបញ្ហាក្នុងការភ្ជាប់ទៅ Server។";
-      if (typeof err.detail === "string") {
-        msg = err.detail;
-      } else if (err.detail && typeof err.detail === "object") {
-        msg =
-          err.detail.reason ||
-          err.detail.message ||
-          "អ្នកបានប្រើប្រាស់អស់កូតាកំណត់ហើយ។";
-      }
-      throw new Error(msg);
-    }
+    if (!response.ok) throw new Error(await readErrorMessage(response));
 
     await loadTake(slot, await response.blob(), meta);
     statusMsg.textContent = `បំប្លែងសំឡេងបានជោគជ័យ! (Take ${slot.id})`;
@@ -871,7 +871,12 @@ deleteCloneBtn.addEventListener("click", async () => {
 });
 
 // ===== Sidebar៖ ប្តូរទិដ្ឋភាព និងបើក/បិទលើទូរស័ព្ទ =====
-const VIEW_TITLES = { tts: "Text to Speech", clone: "Voice Cloning", math: "Math Preview" };
+const VIEW_TITLES = {
+  tts: "Text to Speech",
+  clone: "Voice Cloning",
+  math: "Math Preview",
+  batch: "Batch / Lesson Mode",
+};
 const navButtons = document.querySelectorAll("button.nav-item");
 
 function setSidebarOpen(open) {
@@ -922,3 +927,244 @@ $("menuBtn").addEventListener("click", () => setSidebarOpen(true));
 $("sidebarBackdrop").addEventListener("click", () => setSidebarOpen(false));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") setSidebarOpen(false); });
 $("settingsBtn").addEventListener("click", () => { setSidebarOpen(false); openSettings(); });
+
+// ===== Batch / Lesson Mode =====
+const batchInput = $("batchInput");
+const prepareBtn = $("prepareBtn");
+const prepareStatus = $("prepareStatus");
+const generateAllBtn = $("generateAllBtn");
+const stopBatchBtn = $("stopBatchBtn");
+const zipBtn = $("zipBtn");
+const batchStatus = $("batchStatus");
+const STATUS_LABELS = { pending: "Pending", generating: "Generating...", ready: "Ready", error: "Error" };
+const MAX_CONSECUTIVE_ERRORS = 2;
+
+let chunks = []; // { el, textEl, audio, regenBtn, errorEl, status, blob, url }
+let batchBusy = false; // កំពុងបង្កើតសំឡេង (សំណើតែមួយក្នុងពេលតែមួយ)
+let stopRequested = false;
+let preparing = false;
+
+batchInput.addEventListener("input", () => {
+  $("batchCharCount").textContent = `${batchInput.value.length.toLocaleString()} / 20,000 តួអក្សរ`;
+});
+
+function updateBatchControls() {
+  const done = chunks.filter((c) => c.status === "ready").length;
+  $("batchProgress").max = chunks.length || 1;
+  $("batchProgress").value = done;
+  $("batchProgressText").textContent = `${done} / ${chunks.length} completed`;
+  generateAllBtn.disabled = batchBusy || preparing || !chunks.length;
+  generateAllBtn.classList.toggle("loading", batchBusy);
+  prepareBtn.disabled = batchBusy || preparing;
+  zipBtn.disabled = !done;
+  chunks.forEach((c) => (c.regenBtn.disabled = batchBusy || preparing));
+}
+
+function setChunkStatus(chunk, status, error = "") {
+  chunk.status = status;
+  chunk.el.dataset.status = status;
+  chunk.el.querySelector(".chunk-badge").textContent = STATUS_LABELS[status];
+  chunk.errorEl.textContent = error;
+  chunk.errorEl.classList.toggle("hidden", !error);
+  updateBatchControls();
+}
+
+function buildChunkCard(text, index) {
+  const el = $("chunkTpl").content.firstElementChild.cloneNode(true);
+  const chunk = {
+    el,
+    textEl: el.querySelector(".chunk-text"),
+    audio: el.querySelector(".chunk-audio"),
+    regenBtn: el.querySelector(".chunk-regen"),
+    errorEl: el.querySelector(".chunk-error"),
+    status: "pending",
+    blob: null,
+    url: null,
+  };
+  el.querySelector(".chunk-num").textContent = `#${index + 1}`;
+  chunk.textEl.value = text;
+  // កែអត្ថបទ → សំឡេងចាស់លែងត្រូវគ្នា ត្រូវបង្កើតឡើងវិញ (នៅតែអាចស្តាប់បាន)
+  chunk.textEl.addEventListener("input", () => {
+    if (chunk.status !== "pending") setChunkStatus(chunk, "pending");
+  });
+  chunk.regenBtn.addEventListener("click", async () => {
+    if (batchBusy) return;
+    batchBusy = true;
+    const result = await generateChunk(chunk, currentVoiceSettings());
+    batchBusy = false;
+    updateBatchControls();
+    batchStatus.textContent = result.ok ? "" : `កំហុស៖ ${result.error}`;
+    loadQuota(currentUid);
+  });
+  // លេងម្តងមួយ
+  chunk.audio.addEventListener("play", () => {
+    chunks.forEach((c) => { if (c !== chunk) c.audio.pause(); });
+  });
+  $("chunkList").appendChild(el);
+  chunks.push(chunk);
+  setChunkStatus(chunk, "pending");
+}
+
+function clearChunks() {
+  chunks.forEach((c) => { if (c.url) URL.revokeObjectURL(c.url); });
+  chunks = [];
+  $("chunkList").replaceChildren();
+}
+
+prepareBtn.addEventListener("click", async () => {
+  const text = batchInput.value.trim();
+  const persona = $("personaSelect").value;
+  const instruction = $("customInstructionInput").value.trim();
+  if (!text) {
+    prepareStatus.textContent = "សូមបញ្ចូលស្គ្រីបជាមុនសិន។";
+    return;
+  }
+  if (persona === "custom" && !instruction) {
+    prepareStatus.textContent = "សូមសរសេរការណែនាំសម្រាប់ស្ទីលផ្ទាល់ខ្លួន។";
+    return;
+  }
+  if (chunks.some((c) => c.blob) && !confirm("រៀបចំថ្មីនឹងលុបសំឡេងដែលបានបង្កើតរួច។ បន្ត?")) return;
+
+  preparing = true;
+  updateBatchControls();
+  prepareStatus.textContent = "កំពុងរៀបចំស្គ្រីប… (Server អាចត្រូវការ ៣០–៥០ វិនាទីដើម្បីដាស់)";
+  try {
+    const res = await fetch(`${API_BASE}/api/script/prepare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, persona, custom_instruction: instruction }),
+    });
+    if (!res.ok) throw new Error(await readErrorMessage(res));
+    const data = await res.json();
+    clearChunks();
+    data.chunks.forEach(buildChunkCard);
+    $("chunkSection").classList.remove("hidden");
+    $("batchModeLabel").textContent = data.mode === "gemini" ? "Gemini AI" : "Fallback";
+    prepareStatus.textContent =
+      data.mode === "gemini"
+        ? `✅ AI បានរៀបចំ ${data.chunks.length} កំណាត់ — សូមពិនិត្យមុនបង្កើតសំឡេង។`
+        : `⚠️ មិនបានប្រើ AI — បានបំបែកជា ${data.chunks.length} កំណាត់តាមច្បាប់ (អត្ថបទដដែល)។`;
+    batchStatus.textContent = "";
+    $("chunkSection").scrollIntoView({ block: "start", behavior: "smooth" });
+  } catch (err) {
+    prepareStatus.textContent = `កំហុស៖ ${err.message}`;
+  } finally {
+    preparing = false;
+    updateBatchControls();
+  }
+});
+
+// បង្កើតសំឡេងកំណាត់មួយ → { ok, error, quota }
+async function generateChunk(chunk, settings) {
+  const text = chunk.textEl.value.trim();
+  if (!text) {
+    setChunkStatus(chunk, "error", "កំណាត់នេះទទេ។");
+    return { ok: false, error: "កំណាត់នេះទទេ។" };
+  }
+  chunk.textEl.readOnly = true;
+  setChunkStatus(chunk, "generating");
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, ...settings }),
+    });
+    if (!res.ok) {
+      const error = await readErrorMessage(res);
+      setChunkStatus(chunk, "error", error);
+      return { ok: false, error, quota: res.status === 429 };
+    }
+    chunk.blob = await res.blob();
+    if (chunk.url) URL.revokeObjectURL(chunk.url);
+    chunk.url = URL.createObjectURL(chunk.blob);
+    chunk.audio.src = chunk.url;
+    chunk.audio.classList.remove("hidden");
+    setChunkStatus(chunk, "ready");
+    return { ok: true };
+  } catch (_) {
+    const error = "មិនអាចភ្ជាប់ទៅ Server បានទេ។";
+    setChunkStatus(chunk, "error", error);
+    return { ok: false, error };
+  } finally {
+    chunk.textEl.readOnly = false;
+  }
+}
+
+generateAllBtn.addEventListener("click", async () => {
+  if (batchBusy || !chunks.length) return;
+  let queue = chunks.filter((c) => c.status !== "ready");
+  if (!queue.length) {
+    if (!confirm("កំណាត់ទាំងអស់មានសំឡេងរួចហើយ។ បង្កើតឡើងវិញទាំងអស់?")) return;
+    queue = [...chunks];
+    queue.forEach((c) => setChunkStatus(c, "pending"));
+  }
+
+  batchBusy = true;
+  stopRequested = false;
+  stopBatchBtn.disabled = false;
+  updateBatchControls();
+  // ការកំណត់ដដែលសម្រាប់ជួរទាំងមូល ដើម្បីឱ្យសំឡេងស៊ីគ្នា
+  const settings = currentVoiceSettings();
+  let failures = 0;
+  let consecutive = 0;
+  let halted = "";
+
+  for (const chunk of queue) {
+    if (stopRequested) break;
+    // អ្នកប្រើអាចកែ/បង្កើតកំណាត់ក្នុងពេលរង់ចាំ
+    if (chunk.status === "ready") continue;
+    batchStatus.textContent = `កំពុងបង្កើតកំណាត់ #${chunks.indexOf(chunk) + 1}… (លើកដំបូង Server អាចត្រូវការ ៣០–៥០ វិនាទី)`;
+    const result = await generateChunk(chunk, settings);
+    if (result.ok) {
+      consecutive = 0;
+      continue;
+    }
+    failures++;
+    consecutive++;
+    if (result.quota || consecutive >= MAX_CONSECUTIVE_ERRORS) {
+      halted = result.error;
+      break;
+    }
+  }
+
+  batchBusy = false;
+  stopBatchBtn.disabled = true;
+  updateBatchControls();
+  if (halted) batchStatus.textContent = `ជួរបានឈប់៖ ${halted}`;
+  else if (stopRequested) batchStatus.textContent = "បានផ្អាក — ចុច Generate All ដើម្បីបន្ត។";
+  else if (failures) batchStatus.textContent = `បានបញ្ចប់ ប៉ុន្តែមាន ${failures} កំណាត់បរាជ័យ — ចុច Generate All ដើម្បីសាកម្តងទៀត។`;
+  else batchStatus.textContent = "✅ បង្កើតសំឡេងទាំងអស់រួចរាល់!";
+  loadQuota(currentUid);
+});
+
+stopBatchBtn.addEventListener("click", () => {
+  stopRequested = true;
+  stopBatchBtn.disabled = true;
+  batchStatus.textContent = "នឹងឈប់បន្ទាប់ពីកំណាត់បច្ចុប្បន្នរួចរាល់…";
+});
+
+zipBtn.addEventListener("click", async () => {
+  if (!window.JSZip) {
+    batchStatus.textContent = "មិនអាចផ្ទុក JSZip បានទេ — សូមពិនិត្យអ៊ីនធឺណិត រួច Refresh។";
+    return;
+  }
+  const zip = new JSZip();
+  const width = Math.max(2, String(chunks.length).length);
+  let count = 0;
+  // លេខឯកសារត្រូវនឹងលេខកាត (កំណាត់មិនទាន់រួច ត្រូវរំលង)
+  chunks.forEach((c, i) => {
+    if (c.status !== "ready") return;
+    zip.file(`chunk_${String(i + 1).padStart(width, "0")}.mp3`, c.blob);
+    count++;
+  });
+  if (!count) return;
+  triggerDownload(await zip.generateAsync({ type: "blob" }), "khmer_tts_batch.zip");
+  batchStatus.textContent = `បានទាញយក ${count} / ${chunks.length} កំណាត់។`;
+});
+
+// ការពារការបិទទំព័រដោយចៃដន្យ ពេលមានសំឡេង Batch
+window.addEventListener("beforeunload", (e) => {
+  if (batchBusy || chunks.some((c) => c.blob)) e.preventDefault();
+});
+
+updateBatchControls();
