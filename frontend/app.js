@@ -509,7 +509,7 @@ function setTargetSlot(id) {
   document.querySelectorAll(".slot-btn").forEach((b) =>
     b.setAttribute("aria-checked", b.dataset.slot === id ? "true" : "false")
   );
-  $("generateLabel").textContent = `បំប្លែងទៅជាសំឡេង (Take ${id})`;
+  $("generateLabel").textContent = `Generate Speech (បង្កើតសំឡេង) · ${id}`;
 }
 document.querySelectorAll(".slot-btn").forEach((b) =>
   b.addEventListener("click", () => setTargetSlot(b.dataset.slot))
@@ -869,3 +869,56 @@ deleteCloneBtn.addEventListener("click", async () => {
   await loadSavedClonedVoices("");
   cloneStatusText.textContent = "បានលុបសំឡេងគំរូរួចរាល់។";
 });
+
+// ===== Sidebar៖ ប្តូរទិដ្ឋភាព និងបើក/បិទលើទូរស័ព្ទ =====
+const VIEW_TITLES = { tts: "Text to Speech", clone: "Voice Cloning", math: "Math Preview" };
+const navButtons = document.querySelectorAll("button.nav-item");
+
+function setSidebarOpen(open) {
+  document.body.classList.toggle("sidebar-open", open);
+  $("menuBtn").setAttribute("aria-expanded", String(open));
+}
+
+function setView(view) {
+  document.body.dataset.view = view;
+  $("viewTitle").textContent = VIEW_TITLES[view];
+  navButtons.forEach((b) => {
+    if (b.dataset.view === view) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+  setSidebarOpen(false);
+}
+
+navButtons.forEach((btn) =>
+  btn.addEventListener("click", () => {
+    const view = btn.dataset.view;
+    setView(view);
+    // Voice Cloning ដំណើរការតែជាមួយ VoxCPM2
+    if (view === "clone" && engineSelect.value !== "voxcpm") {
+      engineSelect.value = "voxcpm";
+      engineSelect.dispatchEvent(new Event("change"));
+    }
+    if (view === "math") {
+      if (textInput.value.trim()) {
+        normalizeBtn.click();
+      } else {
+        $("normalizeOut").textContent = "សូមបញ្ចូលអត្ថបទ រួចចុច Normalize Math & Numbers។";
+        $("normalizePanel").classList.remove("hidden");
+      }
+      $("normalizePanel").scrollIntoView({ block: "nearest" });
+    }
+  })
+);
+
+// ប្តូរចេញពី VoxCPM2 ពេលកំពុងនៅទំព័រក្លូនសំឡេង → ត្រឡប់ទៅ Text to Speech
+engineSelect.addEventListener("change", () => {
+  if (document.body.dataset.view === "clone" && engineSelect.value !== "voxcpm") setView("tts");
+});
+$("normalizeClose").addEventListener("click", () => {
+  if (document.body.dataset.view === "math") setView("tts");
+});
+
+$("menuBtn").addEventListener("click", () => setSidebarOpen(true));
+$("sidebarBackdrop").addEventListener("click", () => setSidebarOpen(false));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") setSidebarOpen(false); });
+$("settingsBtn").addEventListener("click", () => { setSidebarOpen(false); openSettings(); });

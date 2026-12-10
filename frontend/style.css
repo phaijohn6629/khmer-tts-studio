@@ -1,4 +1,4 @@
-/* ផ្នែកបន្ថែមលើ Tailwind — ស្បែកងងឹតបែប Google Colab (Dark) */
+/* Khmer TTS Studio — ស្បែកងងឹតបែប Google Colab (Dark) */
 :root {
   color-scheme: dark;
 
@@ -12,14 +12,13 @@
   --border-hover: #5f6368;
 
   --text: #f1f3f4;
-  --text-input: #e8eaed;
   --text-muted: #bdc1c6;
-  --text-faint: #a6abb1;   /* ព័ត៌មានបន្ទាប់បន្សំ — នៅតែអានច្បាស់ */
+  --text-faint: #a6abb1;
 
-  --accent: #8ab4f8;
-  --accent-soft: rgba(138, 180, 248, .14);
   --primary: #4f8ef7;
   --primary-hover: #669df6;
+  --accent: #8ab4f8;
+  --accent-soft: rgba(79, 142, 247, .16);
 
   --green: #81c995;
   --green-bg: #1e3a2f;
@@ -27,206 +26,240 @@
   --amber-bg: #3a3020;
   --red: #f28b82;
   --red-bg: #3c2425;
-
-  --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 4px 14px -4px rgba(0, 0, 0, .45);
 }
-body { font-family: "Kantumruy Pro", system-ui, sans-serif; }
-.hidden { display: none; }
-#settingsModal:not(.hidden) { display: flex; }
-#userBadge:not(.hidden) { display: flex; }
 
-/* =====================================================================
-   ជំនួសពណ៌ Tailwind
-   Tailwind CDN បញ្ចូល style ក្រោយឯកសារនេះ ដូច្នេះប្រើ :root ដើម្បីឈ្នះ
-   ===================================================================== */
-:root body,
-:root body.bg-stone-50 { background: var(--bg); color: var(--text); }
-
-/* ផ្ទៃ */
-:root .bg-white { background-color: var(--surface); }
-:root .bg-white\/85 { background-color: rgba(37, 37, 38, .88); }
-:root .bg-white\/95 { background-color: rgba(37, 37, 38, .96); }
-:root .bg-stone-50 { background-color: var(--raised); }
-:root .bg-stone-50\/70 { background-color: #1f2022; }
-:root .bg-stone-100 { background-color: var(--raised); }
-:root .bg-stone-300 { background-color: #80868b; }
-:root .bg-stone-900\/40 { background-color: rgba(0, 0, 0, .65); }
-:root .bg-accent-soft\/60 { background-color: rgba(138, 180, 248, .09); }
-
-/* ស៊ុម */
-:root .border-stone-100,
-:root .border-stone-200 { border-color: var(--border); }
-:root .border-stone-300 { border-color: var(--border-input); }
-:root .border-accent\/20 { border-color: rgba(138, 180, 248, .4); }
-:root .shadow-sm { box-shadow: var(--shadow); }
-
-/* អក្សរ */
-:root .text-ink,
-:root .text-stone-800,
-:root .text-stone-700 { color: var(--text); }
-:root .text-stone-600,
-:root .text-stone-500 { color: var(--text-muted); }
-:root .text-stone-400 { color: var(--text-faint); }
-:root .placeholder\:text-stone-300::placeholder,
-:root input::placeholder { color: #8e949a; opacity: 1; }
-:root .text-accent { color: var(--accent); }
-:root .text-amber-600 { color: var(--amber); }
-
-/* Hover / focus */
-:root .hover\:text-ink:hover { color: #fff; }
-:root .hover\:text-red-600:hover { color: var(--red); }
-:root .hover\:text-accent:hover { color: var(--accent); }
-:root .hover\:border-stone-300:hover { border-color: var(--border-hover); }
-:root .hover\:border-accent:hover { border-color: var(--accent); }
-:root .hover\:border-accent\/50:hover { border-color: rgba(138, 180, 248, .6); }
-:root .hover\:bg-accent-soft:hover,
-:root .hover\:bg-accent-soft\/40:hover { background-color: var(--accent-soft); }
-:root .focus\:border-accent:focus { border-color: var(--accent); }
-/* ពេលអូសឯកសារចូល (app.js បន្ថែម class ទាំងនេះ) */
-:root .border-accent { border-color: var(--accent); }
-:root #cloneDrop.bg-accent-soft\/40 { background-color: var(--accent-soft); }
-
+/* ===== មូលដ្ឋាន ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.6;
+  font-family: "Kantumruy Pro", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+svg { display: block; flex-shrink: 0; }
+h1, h2, h3 { font-size: 14px; font-weight: 600; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-/* រូបតំណាងសំឡេង */
-:root .bg-sky-100 { background-color: #1c3348; }
-:root .text-sky-700 { color: #8fd0ff; }
-:root .bg-rose-100 { background-color: #43232f; }
-:root .text-rose-700 { color: #ffa8c0; }
-:root .bg-amber-100 { background-color: var(--amber-bg); }
-:root .text-amber-700 { color: var(--amber); }
-
-/* ប៊ូតុងពណ៌ខៀវ (រក្សាទុក, ស្លាក Take, និមិត្តសញ្ញា) */
-:root .bg-ink { background-color: var(--primary); color: #fff; font-weight: 700; }
-:root .hover\:bg-stone-700:hover { background-color: var(--primary-hover); }
-
-/* ប៊ូតុងបន្ទាប់បន្សំ */
-:root #normalizeBtn,
-:root #abSwapBtn,
-:root #colabTestBtn,
-:root #signInBtn {
-  background: var(--raised); border: 1px solid var(--border); color: var(--text-input);
-}
-:root #normalizeBtn:hover,
-:root #abSwapBtn:hover:not(:disabled),
-:root #colabTestBtn:hover,
-:root #signInBtn:hover { border-color: var(--accent); background: var(--raised-hover); color: #fff; }
-
-/* ស្លាកស្ថានភាព Server */
-:root #serverBadge { background: var(--raised); }
-:root #serverBadge:has(#serverDot.bg-emerald-500) { background: var(--green-bg); border-color: #2f5c45; }
-:root #serverBadge:has(#serverDot.bg-emerald-500) #serverLabel { color: var(--green); }
-:root #serverDot.bg-emerald-500 { background-color: var(--green); }
-:root #serverBadge:has(#serverDot.bg-amber-500) { background: var(--amber-bg); border-color: #66532a; }
-:root #serverBadge:has(#serverDot.bg-amber-500) #serverLabel { color: var(--amber); }
-:root #serverDot.bg-amber-500 { background-color: var(--amber); }
-:root #serverBadge:has(#serverDot.bg-red-500) { background: var(--red-bg); border-color: #6b3a3a; }
-:root #serverBadge:has(#serverDot.bg-red-500) #serverLabel { color: var(--red); }
-:root #serverDot.bg-red-500 { background-color: var(--red); }
-
-/* =====================================================================
-   អក្សរខ្មែរ — ប្រអប់សរសេរ និងប្រអប់មើលជាមុន
-   ===================================================================== */
-:root #textInput {
-  background: var(--input); color: var(--text); line-height: 1.7;
-  caret-color: var(--accent);
-}
-:root #textInput:focus { box-shadow: inset 0 0 0 2px var(--accent); }
-:root #normalizeOut {
-  background: var(--input); color: var(--text); line-height: 1.7;
-  border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;
-}
 ::selection { background: rgba(138, 180, 248, .35); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* ប៊ូតុង និងវាលបញ្ចូល */
-.chip {
-  border: 1px solid var(--border); background: var(--raised); color: var(--text-input);
-  border-radius: 9999px; padding: 4px 12px; font-size: 12px; transition: .15s;
-}
-.chip:hover { border-color: var(--accent); color: #fff; background: var(--accent-soft); }
-.field {
-  width: 100%; border: 1px solid var(--border-input); background: var(--input); border-radius: 10px;
-  padding: 8px 12px; font-size: 14px; line-height: 1.6; color: var(--text-input); transition: .15s;
-}
-.field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(138, 180, 248, .3); }
-.field option { background: var(--input); color: var(--text-input); }
-.value-pill {
-  font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
-  background: var(--input); color: var(--text); border: 1px solid var(--border);
-  border-radius: 6px; padding: 1px 8px;
-}
-input[type="checkbox"] { accent-color: var(--primary); }
-/* ស្លាយឌើរដែលមិនទាន់ប្រើបាន — ព្រាលតិច ប៉ុន្តែនៅតែអានបាន */
-:root #stabilityGroup.opacity-50 { opacity: .7; }
-audio { color-scheme: dark; }
+/* ===== គ្រោងទំព័រ ===== */
+.app { display: grid; grid-template-columns: 240px minmax(0, 1fr); height: 100vh; height: 100dvh; }
+.workspace { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.studio { display: grid; grid-template-columns: minmax(0, 1fr) 320px; flex: 1; min-height: 0; }
+.center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.center-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 28px; display: flex; flex-direction: column; }
+.controls { overflow-y: auto; padding: 20px; border-left: 1px solid var(--border); display: flex; flex-direction: column; gap: 16px; }
+.controls > * { flex-shrink: 0; }
 
-/* កាតសំឡេង */
-.voice-card {
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
-  border: 1.5px solid var(--border); border-radius: 14px; padding: 12px 6px 10px;
-  background: var(--raised); color: var(--text-input); transition: .15s; text-align: center;
-}
-.voice-card strong { font-size: 12.5px; font-weight: 600; }
-.voice-card small { font-size: 11px; color: var(--text-muted); }
-.voice-card:hover { border-color: var(--border-hover); background: var(--raised-hover); }
-.voice-card.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px rgba(138, 180, 248, .2); }
-.voice-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; font-weight: 700; margin-bottom: 4px; }
+/* ===== របារចំហៀង ===== */
+.sidebar { display: flex; flex-direction: column; gap: 20px; padding: 16px 12px; background: var(--input); border-right: 1px solid var(--border); overflow-y: auto; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+.brand h1 { font-size: 15px; }
+.brand-logo { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--primary); color: #fff; }
+.nav { display: flex; flex-direction: column; gap: 2px; }
+.nav-heading { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); padding: 12px 10px 6px; }
+.nav-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 10px; color: var(--text-muted); text-align: left; font-size: 13.5px; }
+button.nav-item:hover { background: var(--raised); color: var(--text); }
+.nav-item[aria-current="page"], button.nav-item[aria-current="page"]:hover { background: var(--accent-soft); color: #fff; font-weight: 600; }
+.nav-item[aria-current="page"] svg { color: var(--primary); }
+.nav-item.soon { color: #80868b; cursor: default; font-size: 13px; }
+.nav-item span { flex: 1; }
+.soon-pill { font-style: normal; font-size: 10px; font-weight: 600; padding: 0 7px; border-radius: 99px; border: 1px solid var(--border); background: var(--raised); color: var(--text-faint); white-space: nowrap; }
+.sidebar-footer { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+.server-card { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); }
+.server-card:hover { border-color: var(--border-hover); }
+.server-card small { font-size: 11px; color: var(--text-faint); }
+.server-line { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+/* ចំណុចស្ថានភាព (app.js កំណត់ class ទាំងនេះ) */
+#serverDot { width: 8px; height: 8px; border-radius: 50%; background: #80868b; flex-shrink: 0; }
+#serverDot.bg-emerald-500 { background: var(--green); }
+#serverDot.bg-amber-500 { background: var(--amber); }
+#serverDot.bg-red-500 { background: var(--red); }
+.server-card:has(.bg-emerald-500) { background: var(--green-bg); border-color: #2f5c45; }
+.server-card:has(.bg-amber-500) { background: var(--amber-bg); border-color: #66532a; }
+.server-card:has(.bg-red-500) { background: var(--red-bg); border-color: #6b3a3a; }
+.server-card:has(.bg-emerald-500) #serverLabel { color: var(--green); }
+.server-card:has(.bg-amber-500) #serverLabel { color: var(--amber); }
+.server-card:has(.bg-red-500) #serverLabel { color: var(--red); }
+.backdrop, .menu-btn { display: none; }
 
-/* ជ្រើស Take */
-.slot-btn {
-  padding: 3px 12px; border-radius: 6px; font-size: 12px; font-weight: 600;
-  color: var(--text-muted); border: 1px solid transparent;
-}
+/* ===== ក្បាលទំព័រ ===== */
+.topbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; min-height: 64px; padding: 10px 20px 10px 28px; border-bottom: 1px solid var(--border); }
+.topbar h2 { font-size: 17px; white-space: nowrap; }
+.text-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.account { margin-left: auto; }
+.user-badge { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 99px; padding: 3px 12px 3px 4px; }
+.user-badge img { width: 24px; height: 24px; border-radius: 50%; }
+#userEmail { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-muted); }
+
+/* ===== ប៊ូតុង និងវាលបញ្ចូល ===== */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 13px; border-radius: 10px; border: 1px solid var(--border); background: var(--raised); font-size: 12.5px; font-weight: 500; transition: .15s; }
+.btn:hover:not(:disabled) { border-color: var(--primary); background: var(--raised-hover); }
+.btn:disabled { opacity: .45; }
+.btn-pill { border-radius: 99px; }
+.btn-block { width: 100%; }
+.btn-accent { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 700; }
+.btn-accent:hover:not(:disabled) { background: var(--primary-hover); }
+.chip { border: 1px solid var(--border); background: var(--surface); border-radius: 99px; padding: 4px 13px; font-size: 12px; transition: .15s; }
+.chip:hover { border-color: var(--primary); background: var(--accent-soft); }
+.chip-danger:hover { border-color: var(--red); background: var(--red-bg); color: var(--red); }
+.link-btn { font-size: 12px; color: var(--text-faint); }
+.link-btn:hover { color: #fff; }
+.link-btn.danger:hover { color: var(--red); }
+.field { width: 100%; border: 1px solid var(--border-input); background: var(--input); border-radius: 10px; padding: 8px 12px; transition: .15s; }
+.field:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79, 142, 247, .3); }
+.field:disabled { opacity: .55; cursor: not-allowed; }
+input::placeholder, textarea::placeholder { color: #8e949a; }
+.label { display: block; font-size: 12px; font-weight: 500; color: var(--text-muted); margin-bottom: 6px; }
+.label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.sub { font-size: 11.5px; color: var(--text-faint); }
+.hint { font-size: 12px; color: var(--text-faint); }
+.warn-hint { font-size: 11px; color: var(--amber); margin-top: 4px; }
+.status { font-size: 12px; color: var(--text-muted); }
+.status:empty { display: none; }
+
+/* ===== កាត ===== */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.stack-lg { gap: 20px; }
+
+/* ===== កម្មវិធីនិពន្ធ ===== */
+#editorView { flex: 1 0 auto; width: 100%; max-width: 860px; margin: 0 auto; }
+.editor { flex: 1 0 auto; display: flex; flex-direction: column; padding: 0; overflow: hidden; background: var(--input); }
+.editor:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79, 142, 247, .22); }
+#textInput { flex: 1; width: 100%; min-height: 220px; resize: vertical; border: 0; outline: 0; background: transparent; padding: 22px 24px; font-size: 17px; line-height: 1.8; caret-color: var(--primary); }
+.editor-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px 10px 24px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.stats, .stat-time { display: flex; align-items: center; gap: 5px; }
+.stats { gap: 18px; }
+.preview { border-color: rgba(79, 142, 247, .5); }
+.preview h3 { color: var(--accent); font-size: 12.5px; }
+#normalizeOut { white-space: pre-wrap; font-size: 16px; line-height: 1.8; background: var(--input); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; max-height: 240px; overflow-y: auto; }
+
+/* ===== Voice Cloning ===== */
+.clone { width: 100%; max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; flex-shrink: 0; }
+.clone .card-head { margin-bottom: 0; }
+#cloneDrop { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 44px 16px; text-align: center; font-weight: 500; border: 2px dashed var(--border-input); border-radius: 14px; background: var(--input); cursor: pointer; transition: .15s; overflow-wrap: anywhere; }
+#cloneDrop:hover, #cloneDrop.border-accent { border-color: var(--primary); background: var(--accent-soft); }
+#clonePreviewAudio { width: 100%; height: 36px; }
+
+/* ===== ប្តូរទិដ្ឋភាព ===== */
+body[data-view="clone"] #editorView,
+body[data-view="clone"] .text-actions { display: none; }
+body:not([data-view="clone"]) #voiceClonePanel { display: none; }
+/* បញ្ជីសំឡេងគំរូ បង្ហាញតែពេលជ្រើស VoxCPM2 */
+body:has(#voiceClonePanel.hidden) #cloneVoiceRow { display: none; }
+
+/* ===== របារសកម្មភាព ===== */
+.dock { border-top: 1px solid var(--border); background: var(--surface); padding: 14px 28px 16px; display: flex; flex-direction: column; gap: 12px; }
+.dock > * { width: 100%; max-width: 860px; margin: 0 auto; }
+#takes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 12px; }
+.action-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.action-tools { display: flex; align-items: center; gap: 8px; }
+.segmented { display: inline-flex; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--input); }
+.slot-btn { padding: 3px 12px; border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--text-muted); border: 1px solid transparent; }
 .slot-btn:hover { color: #fff; }
-.slot-btn[aria-checked="true"] { background: var(--accent-soft); border-color: var(--accent); color: #fff; }
-
-/* ស្លាយឌើរ */
-input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; background: transparent; cursor: pointer; }
-input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: var(--border-hover); }
-input[type="range"]::-moz-range-track { height: 4px; border-radius: 4px; background: var(--border-hover); }
-input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%;
-  background: var(--text); border: 3px solid var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,.5); transition: transform .12s;
-}
-input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--text); border: 3px solid var(--primary); }
-input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.15); }
-input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(138, 180, 248, .4); }
-
-/* ប៊ូតុងបង្កើត */
-.btn-primary {
-  width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
-  background: var(--primary); color: #fff; border-radius: 14px; padding: 13px 16px;
-  font-size: 15px; font-weight: 700; box-shadow: 0 6px 16px -6px rgba(79, 142, 247, .6); transition: .15s;
-}
+.slot-btn[aria-checked="true"] { background: var(--accent-soft); border-color: var(--primary); color: #fff; }
+.btn-primary { display: flex; align-items: center; justify-content: center; gap: 9px; min-width: 300px; padding: 12px 26px; border-radius: 99px; background: var(--primary); color: #fff; font-size: 15px; font-weight: 700; box-shadow: 0 6px 18px -6px rgba(79, 142, 247, .7); transition: .15s; }
 .btn-primary:hover:not(:disabled) { background: var(--primary-hover); transform: translateY(-1px); }
 .btn-primary:disabled { opacity: .7; cursor: wait; }
 .btn-primary .spinner { display: none; width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
 .btn-primary.loading .spinner { display: inline-block; }
 .btn-primary.loading .icon-play { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.status-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
+.status-row:not(:has(p:not(:empty))) { display: none; }
 
-/* កូតា */
+/* ===== Take A / B ===== */
+.take { min-width: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--input); padding: 10px 12px; }
+.take.playing { border-color: var(--primary); background: var(--accent-soft); }
+.take-head, .take-title, .take-body, .take-dl { display: flex; align-items: center; gap: 8px; }
+.take-head { justify-content: space-between; margin-bottom: 6px; }
+.take-title { min-width: 0; }
+.take-tag { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--primary); color: #fff; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+.take-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-muted); }
+.take-dl { gap: 4px; flex-shrink: 0; }
+.take-body { gap: 12px; }
+.take-time { flex-shrink: 0; min-width: 68px; text-align: right; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.play-btn { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: #fff; flex-shrink: 0; transition: .15s; }
+.play-btn:hover:not(:disabled) { background: var(--primary-hover); }
+.play-btn:disabled { background: var(--border); color: #80868b; }
+.dl-btn { border: 1px solid var(--border); background: var(--raised); border-radius: 6px; padding: 1px 9px; font-size: 11px; font-weight: 600; transition: .15s; }
+.dl-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--accent); }
+.dl-btn:disabled { opacity: .45; }
+/* app.js គូររលកសំឡេងដោយពណ៌សម្រាប់ផ្ទៃភ្លឺ — filter បម្លែងឱ្យត្រូវនឹងផ្ទៃងងឹត */
+.wave { flex: 1; width: 0; min-width: 0; height: 44px; cursor: pointer; filter: invert(1) hue-rotate(180deg) brightness(1.5); }
+.take.empty .wave { opacity: .6; }
+
+/* ===== ស្លាយឌើរ និងកុងតាក់ ===== */
+.value-pill { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--input); border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; }
+input[type="range"] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 20px; background: transparent; cursor: pointer; }
+input[type="range"]:disabled { cursor: not-allowed; }
+input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: var(--border-hover); }
+input[type="range"]::-moz-range-track { height: 4px; border-radius: 4px; background: var(--border-hover); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--text); border: 3px solid var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--text); border: 3px solid var(--primary); }
+.range-ends, .quota-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+#stabilityGroup.opacity-50 { opacity: .65; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
+.switch { -webkit-appearance: none; appearance: none; position: relative; width: 38px; height: 22px; border-radius: 99px; background: var(--border-hover); cursor: pointer; flex-shrink: 0; transition: .15s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: .15s; }
+.switch:checked { background: var(--primary); }
+.switch:checked::after { transform: translateX(16px); }
+summary { display: flex; align-items: center; justify-content: space-between; list-style: none; cursor: pointer; font-size: 12px; font-weight: 500; color: var(--text-muted); }
+summary::-webkit-details-marker { display: none; }
+details[open] summary svg { transform: rotate(180deg); }
+.details-body { margin-top: 12px; }
+
+/* ===== កូតា ===== */
+.quota-label { margin-bottom: 4px; font-size: 12px; }
 .quota-track { height: 6px; background: var(--border); border-radius: 6px; overflow: hidden; }
 .quota-fill { height: 100%; background: var(--primary); border-radius: 6px; transition: width .4s; }
 .quota-fill.warn { background: var(--amber); }
 .quota-fill.danger { background: var(--red); }
 
-/* Audio Studio */
-.play-btn {
-  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
-  background: var(--primary); color: #fff; flex-shrink: 0; transition: .15s;
+/* ===== Settings Modal ===== */
+.modal { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, .65); }
+.modal-box { width: 100%; max-width: 440px; padding: 22px; }
+.modal-box .hint { margin-bottom: 14px; }
+#colabUrlMsg { display: block; min-height: 20px; margin-top: 8px; }
+.modal-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+.modal-actions div { display: flex; gap: 8px; }
+
+/* ===== Laptop តូច៖ បង្រួមជួរចំហៀង ដើម្បីទុកកន្លែងឱ្យកម្មវិធីនិពន្ធ ===== */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .app { grid-template-columns: 208px minmax(0, 1fr); }
+  .studio { grid-template-columns: minmax(0, 1fr) 280px; }
+  .center-scroll { padding: 16px; }
+  .controls { padding: 14px; }
+  .dock { padding: 12px 16px; }
+  #takes { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .take { padding: 8px; }
+  .take-body { gap: 8px; }
+  .take-time { min-width: 0; font-size: 11px; }
+  .take-meta { display: none; }
+  .btn-primary { min-width: 0; flex: 1; }
 }
-.play-btn:hover:not(:disabled) { background: var(--primary-hover); }
-.play-btn:disabled { background: var(--border); color: #80868b; cursor: not-allowed; }
-.dl-btn {
-  border: 1px solid var(--border); background: var(--raised); border-radius: 6px; padding: 2px 9px;
-  font-size: 11px; font-weight: 600; color: var(--text-input); transition: .15s;
+
+/* ===== អេក្រង់តូច៖ របារចំហៀងបត់បាន និងជួរតែមួយ ===== */
+@media (max-width: 1023px) {
+  .app { display: block; height: auto; }
+  .studio { display: block; }
+  .center-scroll { overflow: visible; padding: 16px; }
+  .controls { overflow: visible; border-left: 0; padding: 16px; }
+  .dock { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .topbar { padding: 10px 16px; }
+  .menu-btn { display: grid; place-items: center; }
+  .signin-label { display: none; }
+  .text-actions { order: 1; width: 100%; }
+  .btn-primary { min-width: 0; width: 100%; }
+  .sidebar { position: fixed; z-index: 31; top: 0; bottom: 0; left: 0; width: 260px; transform: translateX(-100%); visibility: hidden; transition: .2s; }
+  body.sidebar-open .sidebar { transform: none; visibility: visible; }
+  body.sidebar-open .backdrop { display: block; position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .6); }
 }
-.dl-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-.dl-btn:disabled { opacity: .45; cursor: not-allowed; }
-:root .take.playing { border-color: var(--accent); background: var(--accent-soft); }
-/* app.js គូររលកសំឡេងដោយពណ៌សម្រាប់ផ្ទៃភ្លឺ — filter បម្លែងឱ្យត្រូវនឹងផ្ទៃងងឹត */
-.wave { filter: invert(1) hue-rotate(180deg) brightness(1.5); }
-.take.empty .wave { opacity: .6; }
+
+/* ត្រូវនៅចុងក្រោយ ដើម្បីឈ្នះលើ display ផ្សេងៗ */
+.hidden { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
