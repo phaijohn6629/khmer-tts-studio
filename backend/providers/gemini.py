@@ -1,16 +1,19 @@
 """Gemini TTS (REST) — ត្រូវការ GEMINI_API_KEY ក្នុង backend/.env។
-Gemini ត្រឡប់ PCM ឆៅ (s16le, 24kHz, mono) ដូច្នេះត្រូវបម្លែងជា MP3 តាម FFmpeg (ក្នុង RAM)
+Gemini ត្រឡប់សំឡេង s16le, 24kHz, mono (PCM ឆៅ ឬរុំក្នុង WAV) ដូច្នេះត្រូវបម្លែងជា MP3 តាម FFmpeg (ក្នុង RAM)
 ក្នុងទម្រង់ដូច edge-tts (24kHz, 48kbps, mono) ដើម្បីភ្ជាប់ភាពស្ងាត់ និងប្រើ Studio Warmth បាន។
 """
 import asyncio
 import base64
 import json
+import math
 import os
 import re
 import shutil
+import sys
 import time
 import urllib.error
 import urllib.request
+from array import array
 from typing import List, Tuple
 
 from .base import TTSProvider
@@ -27,6 +30,12 @@ MAX_429_RETRIES = 3
 RETRY_BUFFER_S = 1.5
 MAX_RETRY_WAIT_S = 70
 DEFAULT_RETRY_WAIT_S = 20
+# ការពារសំឡេង "ឆេក" នៅដើម និងចុងកំណាត់
+SAMPLE_RATE = 24000
+FADE_IN_MS = 20
+FADE_OUT_MS = 30
+LEAD_SILENCE_MS = 60
+TAIL_SILENCE_MS = 100
 
 
 def _model() -> str:
@@ -38,7 +47,7 @@ def _voice() -> str:
 
 
 def _post(text: str, api_key: str) -> bytes:
-    """ហៅ Gemini ហើយត្រឡប់ PCM ឆៅ។"""
+    """ហៅ Gemini ហើយត្រឡប់ទិន្នន័យសំឡេង (PCM ឆៅ ឬ WAV)។"""
     payload = {
         "contents": [{"parts": [{"text": text}]}],
         "generationConfig": {
@@ -78,6 +87,46 @@ def _post(text: str, api_key: str) -> bytes:
     raise RuntimeError("Gemini TTS មិនបានត្រឡប់សំឡេងទេ។")
 
 
+def _extract_pcm(audio: bytes) -> bytes:
+    """បើជា WAV ត្រឡប់តែ chunk "data" — header និង metadata (ឧ. C2PA) បើចាក់ជាសំឡេង នឹងឮ "ឆេកៗ"។"""
+    if audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+        return audio
+    pos = 12
+    while pos + 8 <= len(audio):
+        size = int.from_bytes(audio[pos + 4 : pos + 8], "little")
+        if audio[pos : pos + 4] == b"data":
+            return audio[pos + 8 : pos + 8 + size]
+        pos += 8 + size + size % 2  # chunk ទំហំសេស មាន byte បំពេញមួយ
+    raise RuntimeError("Gemini TTS ត្រឡប់ឯកសារ WAV ដែលគ្មានទិន្នន័យសំឡេង។")
+
+
+def _clean_pcm(pcm: bytes) -> bytes:
+    """ដក DC offset → fade ដើម/ចុង (cosine) → បន្ថែមភាពស្ងាត់សុទ្ធនៅសងខាង (PCM s16le mono)។"""
+    samples = array("h")
+    samples.frombytes(pcm[: len(pcm) - len(pcm) % 2])
+    if not samples:
+        return b""
+    if sys.byteorder == "big":
+        samples.byteswap()
+
+    mean = sum(samples) / len(samples)
+    samples = array("h", (max(-32768, min(32767, round(x - mean))) for x in samples))
+
+    # fade ចាប់ពី 0 នៅ sample ដំបូង ហើយបញ្ចប់ត្រង់ 0 នៅ sample ចុងក្រោយ
+    for duration_ms, from_end in ((FADE_IN_MS, False), (FADE_OUT_MS, True)):
+        length = min(SAMPLE_RATE * duration_ms // 1000, len(samples))
+        for i in range(length):
+            gain = 0.5 - 0.5 * math.cos(math.pi * i / length)
+            index = -1 - i if from_end else i
+            samples[index] = round(samples[index] * gain)
+
+    if sys.byteorder == "big":
+        samples.byteswap()
+    lead = bytes(SAMPLE_RATE * LEAD_SILENCE_MS // 1000 * 2)
+    tail = bytes(SAMPLE_RATE * TAIL_SILENCE_MS // 1000 * 2)
+    return lead + samples.tobytes() + tail
+
+
 async def _pcm_to_mp3(pcm: bytes) -> bytes:
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
@@ -88,6 +137,8 @@ async def _pcm_to_mp3(pcm: bytes) -> bytes:
         ffmpeg, "-hide_banner", "-loglevel", "error",
         "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0",
         "-c:a", "libmp3lame", "-b:a", "48k", "-ar", "24000", "-ac", "1",
+        # គ្មាន ID3/Xing header ព្រោះកំណាត់ត្រូវភ្ជាប់គ្នា (header ទាំងនេះបង្កសំឡេងរំខាន ឬរយៈពេលខុស)
+        "-write_xing", "0", "-id3v2_version", "0",
         "-f", "mp3", "pipe:1",
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
@@ -107,7 +158,7 @@ async def _pcm_to_mp3(pcm: bytes) -> bytes:
 async def _synthesize_segment(text: str, api_key: str, semaphore: asyncio.Semaphore) -> bytes:
     async with semaphore:
         pcm = await asyncio.to_thread(_post, text, api_key)
-    return await _pcm_to_mp3(pcm)
+    return await _pcm_to_mp3(_clean_pcm(_extract_pcm(pcm)))
 
 
 class GeminiProvider(TTSProvider):
@@ -131,7 +182,9 @@ class GeminiProvider(TTSProvider):
             *(_synthesize_segment(text, api_key, semaphore) for text, _ in segments)
         )
         output = bytearray()
-        for clip, (_, pause) in zip(clips, segments):
+        for index, (clip, (_, pause)) in enumerate(zip(clips, segments)):
             output.extend(clip)
-            output.extend(SILENT_FRAME * round(pause / FRAME_MS))
+            # ដកភាពស្ងាត់ដែលបានបន្ថែមក្នុងកំណាត់រួចហើយ ដើម្បីរក្សារយៈពេលផ្អាកដដែល
+            padding = TAIL_SILENCE_MS + (LEAD_SILENCE_MS if index + 1 < len(clips) else 0)
+            output.extend(SILENT_FRAME * max(0, round((pause - padding) / FRAME_MS)))
         return bytes(output)
