@@ -13,6 +13,9 @@ Khmer text-to-speech web app aimed at math teaching. See `BLUEPRINT.md` for the 
 - `tts_engine.py` — single entry point (`synthesize_khmer_speech`): normalize → pause segments → provider → optional Studio Warmth. It never calls a TTS service directly.
 - `providers/` — the **only** place that touches TTS services. `base.py` (interface), `standard.py` (edge-tts; voices `km-KH-PisethNeural` male, `km-KH-SreymomNeural` female), `google.py` (Google Cloud TTS, needs `GOOGLE_TTS_API_KEY`). Register new providers in `providers/__init__.py`.
 - `audio_post.py` — optional FFmpeg "Studio Warmth" (no-op when ffmpeg is missing).
+- VoxCPM2 remote server (Colab/Modal) contract: `POST /synthesize` with `text`, `voice`, `style_prompt`, optional `prompt_wav_b64` + `prompt_text`, and `cfg_value` (1.0–3.0, Stability from the UI). The server must pass `cfg_value=req.cfg_value` to `model.generate()` — never hardcode it (see `modal_voxcpm_server.py`).
+- Remote URL priority: UI `colab_url` (must be https on an allowed tunnel domain, see `ALLOWED_TUNNEL_SUFFIXES` in `providers/voxcpm.py`) → `COLAB_AUTO_SYNC_URL` (https link to a Gist/Drive file holding the active tunnel URL; its content is re-validated, cached 30 s) → `VOXCPM_API_URL`. `/api/status` follows the same order.
+- `Start_Khmer_TTS.command` starts the API on :8000, which also serves `frontend/` at `/` for browsers.
 - API keys live in `backend/.env` (git-ignored; copy from `.env.example`). Never in `frontend/`.
 - `text_processor.py` — `normalize_math_and_numbers()`, `clean_khmer_text()`, `split_text_chunks()` (800 chars).
 - `khmer_math_lexicon.py` — vocabulary data only (symbols, functions, units, abbreviations, A–Z sounds, classroom phrases, prosody connectors).

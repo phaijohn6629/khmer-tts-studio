@@ -139,17 +139,24 @@ def number_to_khmer_words(num_str: str) -> str:
     return " ".join(out)
 
 from khmer_math_lexicon import (
+    BOUND_FROM,
+    BOUND_TO,
     CLASSROOM_EXPRESSIONS,
     DERIVATIVE_PRIMES,
     FRACTION_WORD,
     FUNCTION_NAME_LETTERS,
     FUNCTION_OF,
     KHMER_ABBREVIATIONS,
+    LATEX_COMMANDS,
+    LATEX_IGNORED_COMMANDS,
+    LATEX_NUMBER_SETS,
+    LOG_BASE,
     MATH_LETTER_SOUNDS,
     MOEYS_MATH_FUNCTIONS,
     MOEYS_MATH_SYMBOLS,
     MOEYS_NUMBER_SETS,
     MOEYS_UNITS,
+    NTH_ROOT,
     PROSODY_CONNECTORS,
 )
 
@@ -227,8 +234,143 @@ def apply_pronunciation_fixes(text: str, engine: Optional[str] = None) -> str:
     return text
 
 
+# ===== LaTeX → អត្ថបទគណិតធម្មតា =====
+# $$...$$, \[...\] អាចមានច្រើនបន្ទាត់ ចំណែក $...$, \(...\) នៅក្នុងបន្ទាត់តែមួយ
+_MATH_SPAN = re.compile(
+    r"\$\$(.+?)\$\$|\\\[(.+?)\\\]|\\\((.+?)\\\)|(?<!\\)\$(?=\S)([^$\n]+?)(?<=[^\s\\])\$(?!\d)",
+    re.DOTALL,
+)
+# អាគុយម៉ង់ក្នុង {} (អនុញ្ញាតឱ្យមាន {} ត្រួតគ្នា ដោយបំប្លែងពីក្នុងមកក្រៅ)
+_GROUP = r"\{([^{}]*)\}"
+# អាគុយម៉ង់៖ {…} ឬ ពាក្យបញ្ជាមួយ ឬ តួអក្សរមួយ
+_ARG = rf"\s*(?:{_GROUP}|(\\[A-Za-z]+|[^\s{{}}\\]))"
+
+
+def _arg(match, index: int) -> str:
+    """យកតម្លៃអាគុយម៉ង់ពី _ARG (ក្រុម index ឬ index+1)។"""
+    value = match.group(index)
+    return (value if value is not None else match.group(index + 1) or "").strip()
+
+
+def _wrap(term: str) -> str:
+    """ដាក់វង់ក្រចកលើកន្សោមដែលមានច្រើនតួ ដើម្បីឱ្យឮការដាក់ក្រុម។"""
+    return term if re.fullmatch(r"\\?[\w.]+|d[xyzt]", term) else f"({term})"
+
+
+def _frac_to_text(match) -> str:
+    return f" {_wrap(_arg(match, 1))}/{_wrap(_arg(match, 3))} "
+
+
+def _root_to_text(match) -> str:
+    degree, body = (match.group(1) or "").strip(), _arg(match, 2)
+    if degree in ("", "2"):
+        return f" √{_wrap(body)} "
+    if degree == "3":
+        return f" ∛{_wrap(body)} "
+    return f" {NTH_ROOT} {degree} {FUNCTION_OF} {_wrap(body)} "
+
+
+def _superscript_to_text(match) -> str:
+    body = match.group(1).strip()
+    if re.fullmatch(r"[0-9០-៩]+|[A-Za-z]", body):
+        return f"^{body} "
+    # \x01 \x02 ការពារ {} របស់ស្វ័យគុណ មិនឱ្យត្រូវលុប
+    return f"^\x01{body}\x02 "
+
+
+def _command_to_text(match) -> str:
+    name = match.group(1)
+    if name in LATEX_IGNORED_COMMANDS:
+        return " "
+    return f" {LATEX_COMMANDS.get(name, name)} "
+
+
+def _latex_to_text(src: str) -> str:
+    """បំប្លែងពាក្យបញ្ជា LaTeX ទៅជាសញ្ញាគណិតធម្មតា ដែលជំហានបន្ទាប់អានជាខ្មែរបាន។"""
+    out = src.replace("\\$", " ").replace("{,}", ",")
+    out = re.sub(r"\\(?:begin|end)\s*\{[^{}]*\}(?:\{[^{}]*\})?", " ", out)
+    out = re.sub(r"\\\\(?:\[[^\]]*\])?", "\n", out)  # \\ = ចុះបន្ទាត់
+    out = re.sub(r"\\(?:left|right)\s*\.", " ", out)
+    out = re.sub(r"\\[{}]", " ", out)
+    out = out.replace("\\%", "%").replace("\\|", "|")
+    out = re.sub(r"\\[,;:! ]|~|&", " ", out)
+    out = re.sub(r"\^\s*(?:\{\s*\\circ\s*\}|\\circ(?![A-Za-z]))", "°", out)
+    out = re.sub(r"\\not\s*\\subset", "⊄", out)
+    out = re.sub(r"([+\-−])\s*\\infty(?![A-Za-z])", r"\1∞", out)  # +∞, -∞ ត្រូវនៅជាប់គ្នា
+    out = re.sub(
+        r"\\mathbb\s*\{?\s*([RNZQC])\s*\}?",
+        lambda m: f" {LATEX_NUMBER_SETS[m.group(1)]} ",
+        out,
+    )
+
+    # អាគុយម៉ង់ត្រួតគ្នា (ឧ. ប្រភាគក្នុងឫស) ត្រូវបំប្លែងម្តងមួយស្រទាប់ រហូតដល់លែងមានការផ្លាស់ប្តូរ
+    previous = None
+    while previous != out:
+        previous = out
+        out = re.sub(
+            r"\\(?:text|textbf|textit|mathrm|mathbf|mathit|operatorname|boxed|overline|bar|hat)\s*" + _GROUP,
+            r" \1 ",
+            out,
+        )
+        out = re.sub(r"\\(?:vec|overrightarrow)\s*" + _GROUP, r" vec(\1) ", out)
+        out = re.sub(r"\^\s*" + _GROUP, _superscript_to_text, out)
+        out = re.sub(r"_\s*\{([^{}]*)\}(?=\s*[\^_])", lambda m: f"_\x03{m.group(1)}\x04", out)
+        out = re.sub(r"\\[dtc]?frac(?![A-Za-z])" + _ARG + _ARG, _frac_to_text, out)
+        out = re.sub(r"\\sqrt(?![A-Za-z])\s*(?:\[([^\]]*)\])?" + _ARG, _root_to_text, out)
+        out = out.replace("\x03", "{").replace("\x04", "}")
+
+    bound = r"\s*(?:\{([^{}]*)\}|\x01([^\x02]*)\x02|(\\[A-Za-z]+|\w))"
+    out = re.sub(
+        r"\\(int|sum|prod)(?:\\limits)?\s*_" + _ARG + r"\s*\^" + bound,
+        lambda m: (
+            f" \\{m.group(1)} {BOUND_FROM} {_arg(m, 2)} {BOUND_TO} "
+            f"{next(g for g in m.group(4, 5, 6) if g is not None)} "
+        ),
+        out,
+    )
+    out = re.sub(r"\\log\s*_" + _ARG, lambda m: f" log {LOG_BASE} {_arg(m, 1)} ", out)
+    out = re.sub(r"\\([A-Za-z]+)", _command_to_text, out)
+    return out
+
+
+# អក្សរជាប់គ្នាក្នុងកន្សោមគណិត (4ac) គឺជាអថេរដាច់ពីគ្នា។ ក្រុមទី ១ គឺអ្វីដែលមិនត្រូវបំបែក
+_ADJACENT_VARIABLES = re.compile(
+    r"(\\(?:text\w*|mathrm|operatorname|begin|end|vec|overrightarrow)\s*\{[^{}]*\}|\\[A-Za-z]+)"
+    r"|(?<![A-Za-z])([A-Za-z]{2,3})(?![A-Za-z])"
+)
+
+
+def _split_variables(match) -> str:
+    word = match.group(2)
+    if word is None or word.lower() in RESERVED_WORDS:
+        return match.group(0)
+    return " ".join(re.findall(r"d[xyzt]|[A-Za-z]", word))
+
+
+def _math_span_to_text(match) -> str:
+    body = next(g for g in match.groups() if g is not None)
+    body = _ADJACENT_VARIABLES.sub(_split_variables, " ".join(body.split()))
+    body = _latex_to_text(body)
+    # ក្នុងកន្សោមគណិត៖ សន្ទស្សន៍ x_1 អានជា "x 1" ហើយ {} មិនត្រូវអាន
+    body = re.sub(r"[_{}]", " ", body)
+    return f" {body} "
+
+
+def strip_latex(text: str) -> str:
+    """
+    លុបសញ្ញា $...$, $$...$$, \\(...\\), \\[...\\] ហើយបំប្លែង LaTeX ជាអត្ថបទគណិតធម្មតា។
+    សញ្ញា $ ទាំងអស់ត្រូវបានលុប ដើម្បីកុំឱ្យ TTS អានថា "ដុល្លារ"។
+    """
+    out = _MATH_SPAN.sub(_math_span_to_text, text)
+    if "\\" in out:  # LaTeX ដែលសរសេរដោយគ្មានសញ្ញា $
+        out = _latex_to_text(out)
+    out = out.replace("$", " ").replace("＄", " ")
+    return out.replace("\x01", "{").replace("\x02", "}")
+
+
 def normalize_math_and_numbers(text: str, engine: Optional[str] = None) -> str:
     out = text.replace("\r\n", "\n").replace("\r", "\n")
+    out = strip_latex(out)
     out = apply_pronunciation_fixes(out, engine)
 
     for abbr, full in KHMER_ABBREVIATIONS:

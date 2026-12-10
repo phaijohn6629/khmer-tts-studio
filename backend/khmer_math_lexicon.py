@@ -170,6 +170,43 @@ FUNCTION_OF = "នៃ"
 # ពាក្យ "លើ" សម្រាប់ប្រភាគ a/b
 FRACTION_WORD = "លើ"
 
+# ពាក្យបញ្ជា LaTeX → សញ្ញាគណិតវិទ្យា (សញ្ញាទាំងនេះត្រូវអានតាមបញ្ជីខាងលើ)
+# ពាក្យបញ្ជាដែលមិននៅក្នុងបញ្ជីនេះ នឹងរក្សាតែឈ្មោះ (ឧ. \sin → sin)
+LATEX_COMMANDS = {
+    "times": "×", "cdot": "×", "ast": "*", "div": "÷", "pm": "±",
+    "le": "≤", "leq": "≤", "leqslant": "≤", "ge": "≥", "geq": "≥", "geqslant": "≥",
+    "lt": "<", "gt": ">", "ne": "≠", "neq": "≠", "approx": "≈", "equiv": "≡", "cong": "≅",
+    "to": "→", "rightarrow": "→", "longrightarrow": "→",
+    "Rightarrow": "⇒", "implies": "⇒", "Longrightarrow": "⇒",
+    "Leftrightarrow": "⇔", "iff": "⇔", "Longleftrightarrow": "⇔",
+    "infty": "∞", "int": "∫", "sum": "∑", "prod": "∏",
+    "forall": "∀", "exists": "∃", "in": "∈", "notin": "∉",
+    "subset": "⊂", "not\\subset": "⊄", "cup": "∪", "cap": "∩",
+    "emptyset": "∅", "varnothing": "∅",
+    "perp": "⊥", "parallel": "∥", "angle": "∠", "triangle": "△", "degree": "°", "circ": "∘",
+    "pi": "π", "Delta": "Δ", "delta": "Δ", "alpha": "α", "beta": "β", "gamma": "γ",
+    "theta": "θ", "lambda": "λ", "mu": "μ", "sigma": "σ", "omega": "ω",
+    "phi": "φ", "varphi": "φ",
+    "lvert": "|", "rvert": "|", "vert": "|", "mid": "|",
+    "ldots": "...", "cdots": "...", "dots": "...",
+}
+
+# ពាក្យបញ្ជា LaTeX សម្រាប់រៀបចំទម្រង់ប៉ុណ្ណោះ (មិនត្រូវអាន)
+LATEX_IGNORED_COMMANDS = {
+    "left", "right", "big", "Big", "bigg", "Bigg", "displaystyle", "textstyle",
+    "limits", "nolimits", "quad", "qquad",
+}
+
+LATEX_NUMBER_SETS = {"R": "ℝ", "N": "ℕ", "Z": "ℤ", "Q": "ℚ", "C": "ℂ"}
+
+# ព្រំដែនអាំងតេក្រាល/ផលបូក៖ \int_{0}^{1} → "អាំងតេក្រាល ពី សូន្យ ដល់ មួយ"
+BOUND_FROM = "ពី"
+BOUND_TO = "ដល់"
+# ឫសទី n៖ \sqrt[n]{x}
+NTH_ROOT = "ឫសទី"
+# គោលលោការីត៖ \log_{2} x
+LOG_BASE = "គោល"
+
 # ឃ្លានិយាយបែបគ្រូបង្រៀនសិស្សធម្មជាតិ
 CLASSROOM_EXPRESSIONS = [
     ("កុំភ័យមើលណា៎", " កុំភ័យមើលណា៎, "),
