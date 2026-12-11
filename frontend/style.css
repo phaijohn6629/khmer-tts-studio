@@ -171,6 +171,7 @@ body[data-view="batch"] .text-actions { display: none; }
 .chunk-regen { margin-left: auto; }
 .chunk-text { resize: vertical; font-size: 15px; line-height: 1.8; }
 .chunk-audio { width: 100%; height: 36px; }
+.wave.chunk-wave { flex: none; width: 100%; }
 .chunk-badge { font-size: 11px; font-weight: 600; padding: 1px 10px; border-radius: 99px; background: var(--raised); color: var(--text-muted); }
 .chunk[data-status="generating"] { border-color: var(--primary); }
 .chunk[data-status="generating"] .chunk-badge { background: var(--accent-soft); color: var(--accent); }

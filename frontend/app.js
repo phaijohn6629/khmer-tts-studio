@@ -1029,9 +1029,10 @@ const fastSplitBtn = $("fastSplitBtn");
 const batchStatus = $("batchStatus");
 const STATUS_LABELS = { pending: "Pending", generating: "Generating...", ready: "Ready", error: "Error" };
 const MAX_CONSECUTIVE_ERRORS = 2;
+const BATCH_CONCURRENCY = 3; // ចំនួនកំណាត់ដែលបង្កើតក្នុងពេលតែមួយ
 
-let chunks = []; // { el, textEl, audio, regenBtn, errorEl, status, blob, url }
-let batchBusy = false; // កំពុងបង្កើតសំឡេង (សំណើតែមួយក្នុងពេលតែមួយ)
+let chunks = []; // { el, textEl, audio, waveEl, ws, regenBtn, errorEl, status, blob, url }
+let batchBusy = false; // កំពុងបង្កើតសំឡេង (Generate All ឬ Re-generate)
 let stopRequested = false;
 let preparing = false;
 let exporting = false;
@@ -1068,6 +1069,8 @@ function buildChunkCard(text, index) {
     el,
     textEl: el.querySelector(".chunk-text"),
     audio: el.querySelector(".chunk-audio"),
+    waveEl: el.querySelector(".chunk-wave"),
+    ws: null,
     regenBtn: el.querySelector(".chunk-regen"),
     errorEl: el.querySelector(".chunk-error"),
     status: "pending",
@@ -1099,7 +1102,11 @@ function buildChunkCard(text, index) {
 }
 
 function clearChunks() {
-  chunks.forEach((c) => { if (c.url) URL.revokeObjectURL(c.url); });
+  chunks.forEach((c) => {
+    c.audio.pause();
+    c.ws?.destroy();
+    if (c.url) URL.revokeObjectURL(c.url);
+  });
   chunks = [];
   $("chunkList").replaceChildren();
 }
@@ -1160,6 +1167,22 @@ async function prepareScript(fast) {
 prepareBtn.addEventListener("click", () => prepareScript(false));
 fastSplitBtn.addEventListener("click", () => prepareScript(true));
 
+// រលកសំឡេងរបស់កំណាត់ (បើបរាជ័យ player ធម្មតានៅតែប្រើបាន)
+async function showChunkWaveform(chunk) {
+  const { blob, url } = chunk;
+  if (!window.WaveSurfer) return;
+  try {
+    chunk.waveEl.classList.remove("hidden");
+    chunk.ws ??= createWaveform(chunk.waveEl, chunk.audio);
+    const buf = await getAudioCtx().decodeAudioData(await blob.arrayBuffer());
+    if (chunk.url !== url || !chunks.includes(chunk)) return; // មានសំឡេងថ្មី ឬកាតត្រូវបានលុប
+    await chunk.ws.load(url, [buf.getChannelData(0)], buf.duration);
+  } catch (err) {
+    console.warn("Waveform decode failed:", err);
+    chunk.waveEl.classList.add("hidden");
+  }
+}
+
 // បង្កើតសំឡេងកំណាត់មួយ → { ok, error, quota }
 async function generateChunk(chunk, settings) {
   const text = chunk.textEl.value.trim();
@@ -1188,6 +1211,7 @@ async function generateChunk(chunk, settings) {
     chunk.audio.src = chunk.url;
     chunk.audio.classList.remove("hidden");
     setChunkStatus(chunk, "ready");
+    showChunkWaveform(chunk); // មិនរង់ចាំ ដើម្បីឱ្យកំណាត់បន្ទាប់ចាប់ផ្តើមភ្លាម
     return { ok: true };
   } catch (_) {
     const error = "មិនអាចភ្ជាប់ទៅ Server បានទេ។";
@@ -1216,24 +1240,27 @@ generateAllBtn.addEventListener("click", async () => {
   let failures = 0;
   let consecutive = 0;
   let halted = "";
+  let next = 0;
+  // Gemini free tier កំណត់ ~៣ សំណើ/នាទី ដូច្នេះផ្ញើម្តងមួយ
+  const concurrency = settings.engine === "gemini" ? 1 : BATCH_CONCURRENCY;
+  batchStatus.textContent = "កំពុងបង្កើតសំឡេង… (លើកដំបូង Server អាចត្រូវការ ៣០–៥០ វិនាទី)";
 
-  for (const chunk of queue) {
-    if (stopRequested) break;
-    // អ្នកប្រើអាចកែ/បង្កើតកំណាត់ក្នុងពេលរង់ចាំ
-    if (chunk.status === "ready") continue;
-    batchStatus.textContent = `កំពុងបង្កើតកំណាត់ #${chunks.indexOf(chunk) + 1}… (លើកដំបូង Server អាចត្រូវការ ៣០–៥០ វិនាទី)`;
-    const result = await generateChunk(chunk, settings);
-    if (result.ok) {
-      consecutive = 0;
-      continue;
-    }
-    failures++;
-    consecutive++;
-    if (result.quota || consecutive >= MAX_CONSECUTIVE_ERRORS) {
-      halted = result.error;
-      break;
+  // Worker pool៖ worker នីមួយៗយកកំណាត់បន្ទាប់ពីជួរ ពេលវាទំនេរ
+  async function worker() {
+    while (next < queue.length && !stopRequested && !halted) {
+      const chunk = queue[next++];
+      if (chunk.status === "ready") continue;
+      const result = await generateChunk(chunk, settings);
+      if (result.ok) {
+        consecutive = 0;
+        continue;
+      }
+      failures++;
+      consecutive++;
+      if (result.quota || consecutive >= MAX_CONSECUTIVE_ERRORS) halted ||= result.error;
     }
   }
+  await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
 
   batchBusy = false;
   stopBatchBtn.disabled = true;
@@ -1248,7 +1275,7 @@ generateAllBtn.addEventListener("click", async () => {
 stopBatchBtn.addEventListener("click", () => {
   stopRequested = true;
   stopBatchBtn.disabled = true;
-  batchStatus.textContent = "នឹងឈប់បន្ទាប់ពីកំណាត់បច្ចុប្បន្នរួចរាល់…";
+  batchStatus.textContent = "នឹងឈប់បន្ទាប់ពីកំណាត់ដែលកំពុងបង្កើតរួចរាល់…";
 });
 
 zipBtn.addEventListener("click", async () => {

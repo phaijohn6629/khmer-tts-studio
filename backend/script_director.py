@@ -40,9 +40,15 @@ Rules:
 
 Return JSON only: {{"chunks": ["...", "..."]}}"""
 
-# ចុងប្រយោគ៖ ។ ? ! ឬចុះបន្ទាត់ — "!" បន្ទាប់ពីលេខ/អក្សរឡាតាំង ជាហ្វាក់តូរីយ៉ែល
-_SENTENCE_END = re.compile(r"(?:[។?]|(?<![0-9០-៩A-Za-z])!)[។?!]*|\n")
+# ចុងប្រយោគ៖ ។ ៕ ? ! ឬចុះបន្ទាត់ — "!" បន្ទាប់ពីលេខ/អក្សរឡាតាំង ជាហ្វាក់តូរីយ៉ែល
+_SENTENCE_END = re.compile(r"(?:[។៕?]|(?<![0-9០-៩A-Za-z])!)[។៕?!]*|\n")
 _KHMER_ETC = "។ល។"
+# ដកឃ្លាលើសនៅមុខវណ្ណយុត្តិខ្មែរ (លើកលែង ។ល។ ដែលសរសេរដាច់ពីពាក្យមុន)
+_SPACE_BEFORE_PUNCT = re.compile(r"(?<=[^ \t\u00a0\u200b\n])[ \t\u00a0\u200b]+(?=[។៕៖ៗ])(?!។ល។)")
+# ដកឃ្លាច្រើនប្រភេទជាប់គ្នានៅក្រោយវណ្ណយុត្តិ → ដកឃ្លាតែមួយ
+_SPACES_AFTER_PUNCT = re.compile(r"(?<=[។៕៖ៗ])[ \t\u00a0\u200b]{2,}")
+# សញ្ញាជំនួសរូបមន្តបណ្តោះអាសន្ន (តួអក្សរ Private Use)
+_HOLD = re.compile("\ue000([0-9]+)\ue001")
 _TOKEN = re.compile(r"\[\[M(\d+)\]\]")
 # តួអក្សរដែលមិនអាចចាប់ផ្តើមកំណាត់ (ស្រៈ វណ្ណយុត្តិ ជើង)
 _KHMER_COMBINING = re.compile(r"[឴-៓៝]")
@@ -67,6 +73,21 @@ def _sentences(paragraph: str) -> List[str]:
         last = end
     out.append(paragraph[last:])
     return [s.strip() for s in out if s.strip()]
+
+
+def _normalize_outside_math(text: str) -> str:
+    """សម្អាតដកឃ្លា និងវណ្ណយុត្តិ ដោយរក្សាប្លុកគណិតវិទ្យា $...$ និង $$...$$ ដដែលទាំងស្រុង"""
+    text = re.sub("[\ue000\ue001]", "", text)
+    formulas, parts, last = [], [], 0
+    for start, end in _math_spans(text):
+        parts += [text[last:start], f"\ue000{len(formulas)}\ue001"]
+        formulas.append(text[start:end])
+        last = end
+    parts.append(text[last:])
+    cleaned = clean_khmer_text("".join(parts))
+    cleaned = _SPACE_BEFORE_PUNCT.sub("", cleaned)
+    cleaned = _SPACES_AFTER_PUNCT.sub(" ", cleaned)
+    return _HOLD.sub(lambda m: formulas[int(m.group(1))], cleaned)
 
 
 def _split_long(sentence: str, max_chars: int) -> List[str]:
@@ -99,8 +120,8 @@ def _split_long(sentence: str, max_chars: int) -> List[str]:
 
 
 def fallback_split(text: str, max_chars: int = 200) -> List[str]:
-    """បំបែកតាមកថាខណ្ឌ និង ។ ឱ្យជិត max_chars។ ប្លុកគណិតវិទ្យាមិនត្រូវបានកាត់ (ទោះវែងជាង max_chars)។"""
-    cleaned = clean_khmer_text(text.replace("\r\n", "\n").replace("\r", "\n"))
+    """បំបែកតាមកថាខណ្ឌ និង ។ ៕ ឱ្យជិត max_chars។ ប្លុកគណិតវិទ្យាមិនត្រូវបានកាត់ (ទោះវែងជាង max_chars)។"""
+    cleaned = _normalize_outside_math(text.replace("\r\n", "\n").replace("\r", "\n"))
     # បំបែកកថាខណ្ឌនៅបន្ទាត់ទទេ ដែលមិនស្ថិតក្នុង $$...$$
     spans = _math_spans(cleaned)
     paragraphs, last = [], 0
@@ -114,7 +135,12 @@ def fallback_split(text: str, max_chars: int = 200) -> List[str]:
     for paragraph in paragraphs:
         current = ""
         for sentence in _sentences(paragraph):
-            for piece in _split_long(sentence, max_chars):
+            pieces = _split_long(sentence, max_chars)
+            # ប្រយោគវែងដែលត្រូវកាត់ ចាប់ផ្តើមកំណាត់ថ្មី ដើម្បីឱ្យកំណាត់មុនចប់ត្រង់ចុងប្រយោគ
+            if len(pieces) > 1 and current:
+                chunks.append(current)
+                current = ""
+            for piece in pieces:
                 if current and len(current) + 1 + len(piece) > max_chars:
                     chunks.append(current)
                     current = piece

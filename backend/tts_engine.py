@@ -1,7 +1,9 @@
 """ចំណុចចូលតែមួយសម្រាប់ការបំប្លែងអត្ថបទ → សំឡេង។
 Pipeline: ស្លាក [pause: Xs] → normalize → ផ្អាកតាមកំណាត់ → provider (standard/google/gemini/voxcpm) → Studio Warmth
 """
+import logging
 import re
+import shutil
 from typing import List, Optional, Tuple
 
 from dotenv import load_dotenv
@@ -17,6 +19,30 @@ from text_processor import (
 )
 
 load_dotenv()  # អាន backend/.env (API keys)
+
+logger = logging.getLogger("tts_engine")
+
+
+def ensure_ffmpeg() -> Optional[str]:
+    """
+    ប្រើ ffmpeg របស់ប្រព័ន្ធបើមាន បើគ្មាន ប្រើ static-ffmpeg (ទាញយកលើកដំបូង)។
+    static-ffmpeg ត្រូវបានបន្ថែមទៅ PATH ដូច្នេះ shutil.which("ffmpeg") គ្រប់កន្លែងរកឃើញ។
+    ត្រឡប់ទីតាំង ffmpeg ឬ None (មិនធ្វើឱ្យ Server គាំង)។
+    """
+    path = shutil.which("ffmpeg")
+    if path:
+        return path
+    try:
+        import static_ffmpeg
+
+        static_ffmpeg.add_paths()
+    except Exception as e:
+        logger.warning("រក FFmpeg មិនបាន៖ %s: %s", type(e).__name__, e)
+        return None
+    return shutil.which("ffmpeg")
+
+
+ensure_ffmpeg()
 
 DEFAULT_RATE = "-5%"
 DEFAULT_PITCH = "-2Hz"
