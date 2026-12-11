@@ -22,6 +22,173 @@ const FIREBASE_CONFIG = {
 const FIREBASE_VERSION = "11.0.2";
 const FIREBASE_CONFIGURED = !Object.values(FIREBASE_CONFIG).some((v) => v.includes("PASTE_"));
 
+// ===== ភាសាចំណុចប្រទាក់ (ខ្មែរ | EN) — key: [ខ្មែរ, English] =====
+// HTML ប្រើ data-i18n, data-i18n-title, data-i18n-placeholder, data-i18n-aria-label
+const I18N = {
+  menu: ["ម៉ឺនុយ", "Menu"],
+  openMenu: ["បើកម៉ឺនុយ", "Open menu"],
+  studio: ["ស្ទូឌីយោ", "Studio"],
+  "view.tts": ["អត្ថបទទៅសំឡេង", "Text to Speech"],
+  "view.clone": ["ក្លូនសំឡេង", "Voice Cloning"],
+  "view.math": ["មើលរូបមន្តជាមុន", "Math Preview"],
+  "view.batch": ["របៀបមេរៀនវែង", "Batch / Lesson Mode"],
+  "view.history": ["ប្រវត្តិសំឡេង", "Audio History"],
+  serverSettings: ["ការកំណត់ Server", "Server settings"],
+  serverStatus: ["ស្ថានភាព Server", "Server status"],
+  "server.checking": ["កំពុងពិនិត្យ…", "Checking…"],
+  "server.colab": ["Colab GPU", "Colab GPU"],
+  "server.backup": ["Backup API", "Backup API"],
+  "server.offline": ["Server មិនដំណើរការ", "Server offline"],
+  settings: ["ការកំណត់", "Settings"],
+  sampleMath: ["គំរូគណិតវិទ្យា", "Math sample"],
+  sampleGreet: ["គំរូស្វាគមន៍", "Greeting sample"],
+  clear: ["សម្អាត", "Clear"],
+  signIn: ["ចូលប្រើជាមួយ Google", "Sign in with Google"],
+  signOut: ["ចាកចេញ", "Sign out"],
+  templates: ["គំរូមេរៀន (Templates)", "Lesson templates"],
+  templatePick: ["— ជ្រើសគំរូ —", "— Choose a template —"],
+  "tpl.pythagoras": ["ទ្រឹស្តីបទពីតាគ័រ", "Pythagorean theorem"],
+  "tpl.quadratic": ["សមីការដឺក្រេទីពីរ", "Quadratic equation"],
+  "tpl.fraction": ["ការបូកប្រភាគ", "Adding fractions"],
+  "tpl.story": ["និទានរឿង៖ គ្រាប់ស្រូវលើក្តារអុក", "Story: rice on a chessboard"],
+  confirmTemplate: ["គំរូនេះនឹងជំនួសអត្ថបទក្នុងប្រអប់។ បន្ត?", "This template will replace the text in the editor. Continue?"],
+  quickInsert: ["បញ្ចូលរហ័ស", "Quick insert"],
+  pause05: ["+ ឈប់ 0.5s", "+ Pause 0.5s"],
+  pause05Tip: ["បញ្ចូលការផ្អាក 0.5 វិនាទី", "Insert a 0.5 second pause"],
+  pause10: ["+ ឈប់ 1.0s", "+ Pause 1.0s"],
+  pause10Tip: ["បញ្ចូលការផ្អាក 1 វិនាទី", "Insert a 1 second pause"],
+  formula: ["រូបមន្ត $...$", "Formula $...$"],
+  formulaTip: ["ដាក់អក្សរដែលបានជ្រើសក្នុង $...$", "Wrap the selected text in $...$"],
+  textLabel: ["អត្ថបទខ្មែរ", "Khmer text"],
+  textPlaceholder: ["សូមវាយ ឬបិទភ្ជាប់អត្ថបទភាសាខ្មែរនៅទីនេះ… ឧ. x^2 + 3 = 7។", "Type or paste Khmer text here… e.g. x^2 + 3 = 7។"],
+  charCount: ["{n} / {max} តួអក្សរ", "{n} / {max} characters"],
+  estDuration: ["រយៈពេលប៉ាន់ស្មាន", "Estimated duration"],
+  normalize: ["បំប្លែងលេខ និងរូបមន្ត", "Normalize Math & Numbers"],
+  readAs: ["នឹងត្រូវអានជា", "Will be read as"],
+  previewType: ["ប្រភេទការមើលជាមុន", "Preview type"],
+  spokenTab: ["អត្ថបទអាន", "Spoken text"],
+  mathTab: ["រូបមន្ត", "Math"],
+  close: ["បិទ", "Close"],
+  pauseLegend: ["៖ ឈប់ខ្លី • ។ ឈប់មធ្យម • ចុះបន្ទាត់ ឈប់វែង", "៖ short pause • ។ medium pause • new line long pause"],
+  batchStep1: ["១. បញ្ចូលស្គ្រីប", "1. Enter your script"],
+  longScript: ["ស្គ្រីបវែង", "Long script"],
+  batchPlaceholder: ["បិទភ្ជាប់ស្គ្រីបមេរៀនវែងនៅទីនេះ… រូបមន្ត $...$ ត្រូវបានរក្សាដដែល។", "Paste a long lesson script here… $...$ formulas are kept as they are."],
+  persona: ["ស្ទីលអ្នកនិយាយ", "Speaker style"],
+  "persona.teacher": ["គ្រូបង្រៀន", "Teacher"],
+  "persona.storyteller": ["អ្នកនិទានរឿង", "Storyteller"],
+  "persona.news": ["អ្នកអានព័ត៌មាន", "News reader"],
+  "persona.custom": ["កំណត់ផ្ទាល់ខ្លួន", "Custom"],
+  extraInstruction: ["ការណែនាំបន្ថែម (ស្រេចចិត្ត)", "Extra instructions (optional)"],
+  instructionPlaceholder: ["ឧ. និយាយដូចកំពុងពន្យល់សិស្សថ្នាក់ទី ៧", "e.g. Speak as if explaining to grade 7 students"],
+  prepare: ["រៀបចំស្គ្រីប", "Prepare Script"],
+  fastSplit: ["កាត់រហ័ស", "Fast Split"],
+  fastSplitTip: ["បំបែកស្គ្រីបភ្លាមៗ ដោយមិនប្រើ AI និងមិនអស់កូតា", "Split instantly without AI and without using quota"],
+  batchStep2: ["២. ពិនិត្យ និងកែកំណាត់", "2. Review and edit chunks"],
+  batchProgress: ["រួចរាល់ {done} / {total}", "{done} / {total} completed"],
+  "chunk.pending": ["រង់ចាំ", "Pending"],
+  "chunk.generating": ["កំពុងបង្កើត…", "Generating..."],
+  "chunk.ready": ["រួចរាល់", "Ready"],
+  "chunk.error": ["បរាជ័យ", "Error"],
+  regen: ["បង្កើតឡើងវិញ", "Re-generate"],
+  chunkText: ["អត្ថបទកំណាត់", "Chunk text"],
+  historyHint: ["សំឡេង ២៥ ចុងក្រោយ រក្សាទុកក្នុង Browser នេះប៉ុណ្ណោះ។", "The last 25 clips are stored in this browser only."],
+  cloneTitle: ["បង្កើតសំឡេងគំរូថ្មី", "New reference voice"],
+  cloneHint: ["ថតសំឡេង ឬផ្ទុកឯកសារ ៥–១៥ វិនាទី ក្នុងកន្លែងស្ងាត់ មានអ្នកនិយាយតែម្នាក់។", "Record or upload 5–15 seconds of one speaker in a quiet place."],
+  recordStart: ["ចាប់ផ្តើមថត", "Start recording"],
+  recordStop: ["បញ្ឈប់ការថត", "Stop recording"],
+  recordScript: ["ឧទាហរណ៍អត្ថបទសម្រាប់អាន៖ «សួស្តីប្អូនៗ ថ្ងៃនេះយើងសិក្សាមេរៀនថ្មីជាមួយគ្នា។ សូមស្តាប់ឱ្យបានច្បាស់ ហើយកត់ត្រាចំណុចសំខាន់ៗ។»", "Sample text to read aloud: «សួស្តីប្អូនៗ ថ្ងៃនេះយើងសិក្សាមេរៀនថ្មីជាមួយគ្នា។ សូមស្តាប់ឱ្យបានច្បាស់ ហើយកត់ត្រាចំណុចសំខាន់ៗ។»"],
+  dropText: ["ទម្លាក់ឯកសារ WAV ឬ MP3 នៅទីនេះ", "Drop a WAV or MP3 file here"],
+  dropAria: ["ទម្លាក់ ឬជ្រើសឯកសារសំឡេងគំរូ", "Drop or choose a reference audio file"],
+  dropHint: ["ឬចុចដើម្បីជ្រើស • យកតែ ១៥ វិនាទីដំបូង", "or click to choose • only the first 15 seconds are used"],
+  voiceName: ["ឈ្មោះសំឡេង", "Voice name"],
+  voiceNamePlaceholder: ["ឈ្មោះសំឡេង (ឧ. សំឡេងគ្រូ)", "Voice name (e.g. Teacher voice)"],
+  transcript: ["អត្ថបទក្នុងសំឡេងគំរូ", "Reference transcript"],
+  transcriptPlaceholder: ["អត្ថបទដែលនិយាយក្នុងសំឡេងគំរូ (ណែនាំឱ្យបំពេញ)", "The words spoken in the clip (recommended)"],
+  saveProfile: ["រក្សាទុកសំឡេងគំរូ", "Save voice profile"],
+  myVoices: ["សំឡេងរបស់ខ្ញុំ", "My voices"],
+  profilesHint: ["រក្សាទុកក្នុង Browser នេះប៉ុណ្ណោះ។ ប្រើបានជាមួយម៉ាស៊ីន VoxCPM2។", "Stored in this browser only. Works with the VoxCPM2 engine."],
+  noProfiles: ["មិនទាន់មានសំឡេងដែលបានរក្សាទុកទេ។", "No saved voices yet."],
+  use: ["ប្រើ", "Use"],
+  edit: ["កែ", "Edit"],
+  delete: ["លុប", "Delete"],
+  confirmDeleteVoice: ["លុបសំឡេង «{name}»?", "Delete the voice “{name}”?"],
+  defaultVoice: ["ប្រើសំឡេង AI ដើម (Default)", "Default AI voice"],
+  localVoices: ["សំឡេងរបស់ខ្ញុំ (Browser)", "My voices (this browser)"],
+  serverVoices: ["សំឡេងលើ Server", "Voices on the server"],
+  chooseTake: ["ជ្រើស Take", "Choose take"],
+  swap: ["ប្តូរ A ⇄ B", "Swap A ⇄ B"],
+  swapTip: ["ប្តូរលេង A ↔ B ត្រង់ទីតាំងដដែល", "Switch playback A ↔ B at the same position"],
+  generate: ["បង្កើតសំឡេង", "Generate Speech"],
+  noAudio: ["មិនទាន់មានសំឡេង", "No audio yet"],
+  playPause: ["លេង / ផ្អាក", "Play / pause"],
+  seekTip: ["ចុចលើរលកសំឡេងដើម្បីរំលងទៅចំណុចនោះ", "Click the waveform to jump to that point"],
+  progress: ["វឌ្ឍនភាព", "Progress"],
+  stop: ["ឈប់ / ផ្អាក", "Stop / Pause"],
+  zip: ["ទាញយកទាំងអស់ (.zip)", "Download All (.zip)"],
+  merge: ["ទាញយក MP3 រួម", "Download Merged MP3"],
+  srt: ["ទាញយកចំណងជើងរង (.srt)", "Download Subtitles (.srt)"],
+  generateAll: ["បង្កើតសំឡេងទាំងអស់", "Generate All"],
+  dictionary: ["វចនានុក្រមបញ្ចេញសំឡេង", "Pronunciation Dictionary"],
+  engineVoice: ["ម៉ាស៊ីន និងសំឡេង", "Engine & Voice"],
+  engine: ["ម៉ាស៊ីនសំឡេង", "Voice engine"],
+  "opt.standard": ["ស្តង់ដារ (Edge)", "Standard (Edge)"],
+  "opt.google": ["Google Cloud (ធម្មជាតិជាង)", "Google Cloud (more natural)"],
+  "opt.gemini": ["Gemini (ធម្មជាតិបំផុត)", "Gemini (most natural)"],
+  "opt.female": ["គ្រូបង្រៀន (ស្រី)", "Teacher (female)"],
+  "opt.male": ["គ្រូគណិត (ប្រុស)", "Math teacher (male)"],
+  "opt.narrator": ["អ្នកនិទាន (Narrator)", "Narrator"],
+  voice: ["សំឡេង", "Voice"],
+  refVoice: ["សំឡេងគំរូ", "Cloned voice"],
+  deleteVoiceTip: ["លុបសំឡេងគំរូនេះ", "Delete this voice"],
+  onlyVox: ["ប្រើបានតែជាមួយម៉ាស៊ីន VoxCPM2", "Only works with the VoxCPM2 engine"],
+  onlyGemini: ["ប្រើបានតែជាមួយម៉ាស៊ីន Gemini", "Only works with the Gemini engine"],
+  styleTuning: ["ស្ទីល និងការកែសម្រួល", "Voice Style & Tuning"],
+  reset: ["កំណត់ឡើងវិញ", "Reset"],
+  stylePrompt: ["ការណែនាំស្ទីលសំឡេង", "Voice style instructions"],
+  stylePlaceholder: ["ឧ. និយាយយឺតៗ ដោយភាពរួសរាយ…", "e.g. Speak slowly and warmly…"],
+  stability: ["ស្ថេរភាព", "Stability"],
+  natural: ["ធម្មជាតិ", "Natural"],
+  stable: ["ស្ថេរ", "Stable"],
+  speed: ["ល្បឿន", "Speed"],
+  warmth: ["សំឡេងកក់ក្តៅ", "Studio Warmth"],
+  advanced: ["កម្រិតខ្ពស់", "Advanced"],
+  pitch: ["កម្រិតសំឡេង", "Pitch"],
+  quota: ["កូតា", "Quota"],
+  refresh: ["ផ្ទុកឡើងវិញ", "Refresh"],
+  hours5: ["៥ ម៉ោង", "5 hours"],
+  days7: ["៧ ថ្ងៃ", "7 days"],
+  dictHint: ["ជំនួសពាក្យមុនពេលអាន។ ច្បាប់មិនប៉ះរូបមន្តក្នុង $...$ ទេ។", "Replaces words before reading. Rules never touch $...$ formulas."],
+  dictFind: ["ពាក្យក្នុងអត្ថបទ", "Word in text"],
+  dictFindPlaceholder: ["ឧ. log", "e.g. log"],
+  dictReplace: ["អានជា", "Read as"],
+  dictReplacePlaceholder: ["ឧ. ឡូការីត", "e.g. ឡូការីត"],
+  add: ["បន្ថែម", "Add"],
+  save: ["រក្សាទុក", "Save"],
+  cancel: ["បោះបង់", "Cancel"],
+  enableRule: ["បើកប្រើ {name}", "Enable {name}"],
+  colabHint: ["បិទភ្ជាប់ Colab tunnel URL (https://….trycloudflare.com)។ បើ Colab មិនដំណើរការ ប្រព័ន្ធនឹងប្រើ Backup API ដោយស្វ័យប្រវត្តិ។", "Paste your Colab tunnel URL (https://….trycloudflare.com). If Colab is down, the backup API is used automatically."],
+  deleteUrl: ["លុប URL", "Remove URL"],
+  test: ["សាកល្បង", "Test"],
+};
+const LANG_KEY = "khmer_tts_studio_lang";
+let lang = "km";
+try { if (localStorage.getItem(LANG_KEY) === "en") lang = "en"; } catch (_) {}
+
+function tr(key, vars = {}) {
+  const entry = I18N[key];
+  const text = entry ? entry[lang === "en" ? 1 : 0] : key;
+  return text.replace(/\{(\w+)\}/g, (m, name) => vars[name] ?? m);
+}
+
+function applyI18n(root = document) {
+  root.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = tr(el.dataset.i18n)));
+  ["title", "placeholder", "aria-label"].forEach((attr) =>
+    root.querySelectorAll(`[data-i18n-${attr}]`).forEach((el) =>
+      el.setAttribute(attr, tr(el.getAttribute(`data-i18n-${attr}`)))
+    )
+  );
+}
+
 const $ = (id) => document.getElementById(id);
 const textInput = $("textInput");
 const charCount = $("charCount");
@@ -100,7 +267,7 @@ const PAUSE_TAG = /\[[^\S\n]*pause[^\S\n]*:[^\S\n]*(\d+(?:\.\d+)?|\.\d+)[^\S\n]*
 
 function updateEditorStats() {
   const n = textInput.value.length;
-  charCount.textContent = `${n.toLocaleString()} / ${MAX_CHARS.toLocaleString()} តួអក្សរ`;
+  charCount.textContent = tr("charCount", { n: n.toLocaleString(), max: MAX_CHARS.toLocaleString() });
   const speed = Number(rateRange.value) || 1;
   let pauseSec = 0;
   const spoken = textInput.value.replace(PAUSE_TAG, (_, s) => { pauseSec += Number(s); return ""; });
@@ -110,7 +277,67 @@ function updateEditorStats() {
 function setText(value) {
   textInput.value = value;
   updateEditorStats();
+  saveDraft();
 }
+
+// ===== រក្សាទុកសេចក្តីព្រាងស្វ័យប្រវត្តិ (អត្ថបទ + ការណែនាំស្ទីល) =====
+const DRAFT_KEY = "khmer_tts_studio_draft_v1";
+
+function saveDraft() {
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ text: textInput.value, style: stylePromptInput.value }));
+  } catch (err) {
+    console.warn("Could not save draft:", err);
+  }
+}
+
+function restoreDraft() {
+  try {
+    const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+    if (typeof draft?.text === "string") textInput.value = draft.text.slice(0, MAX_CHARS);
+    if (typeof draft?.style === "string") stylePromptInput.value = draft.style;
+  } catch (err) {
+    console.warn("Could not restore draft:", err);
+  }
+}
+stylePromptInput.addEventListener("input", saveDraft);
+
+// ===== គំរូមេរៀន =====
+const TEMPLATES = {
+  pythagoras: `សួស្តីប្អូនៗ ថ្ងៃនេះយើងសិក្សាអំពីទ្រឹស្តីបទពីតាគ័រ។ [pause: 1.0s]
+ក្នុងត្រីកោណកែង ការេនៃអ៊ីប៉ូតេនុស ស្មើនឹងផលបូកការេនៃជ្រុងជាប់មុំកែង។ [pause: 0.5s]
+យើងសរសេរថា $a^2 + b^2 = c^2$។ [pause: 1.0s]
+ឧទាហរណ៍ បើ $a = 3$ និង $b = 4$ នោះ $c = \\sqrt{3^2 + 4^2} = 5$។ [pause: 1.0s]
+តើប្អូនៗយល់ទេ?`,
+  quadratic: `ថ្ងៃនេះយើងដោះស្រាយសមីការដឺក្រេទីពីរ។ [pause: 1.0s]
+គេឱ្យសមីការ $x^2 - 5x + 6 = 0$។ [pause: 0.5s]
+ជំហានទីមួយ គណនាឌីសគ្រីមីណង់ $\\Delta = b^2 - 4ac = 25 - 24 = 1$។ [pause: 1.0s]
+ជំហានទីពីរ ប្រើរូបមន្ត $x = \\frac{-b \\pm \\sqrt{\\Delta}}{2a}$។ [pause: 1.0s]
+ដូច្នេះ សមីការមានឫសពីរ គឺ $x = 2$ និង $x = 3$។`,
+  fraction: `ប្អូនៗជាទីស្រឡាញ់ ថ្ងៃនេះយើងរៀនបូកប្រភាគដែលមានភាគបែងខុសគ្នា។ [pause: 1.0s]
+ឧទាហរណ៍ $\\frac{1}{2} + \\frac{1}{3}$។ [pause: 0.5s]
+ដំបូង យើងតម្រូវភាគបែងឱ្យដូចគ្នា គឺ ៦។ [pause: 0.5s]
+យើងបាន $\\frac{3}{6} + \\frac{2}{6} = \\frac{5}{6}$។ [pause: 1.0s]
+ឥឡូវ សូមប្អូនៗសាកគណនា $\\frac{1}{4} + \\frac{1}{2}$ ដោយខ្លួនឯង។ [pause: 2.0s]
+ចម្លើយគឺ $\\frac{3}{4}$។`,
+  story: `កាលពីយូរលង់ណាស់មកហើយ មានស្តេចមួយអង្គចូលចិត្តលេងអុកខ្លាំងណាស់។ [pause: 1.0s]
+ថ្ងៃមួយ ស្តេចចង់ផ្តល់រង្វាន់ដល់អ្នកបង្កើតល្បែងអុក។ [pause: 0.5s]
+គាត់ទូលថា៖ សូមប្រទានគ្រាប់ស្រូវ ១ គ្រាប់លើក្រឡាទីមួយ ហើយទ្វេដងនៅក្រឡាបន្តបន្ទាប់។ [pause: 1.0s]
+ស្តេចសើច ព្រោះស្មានថាវាតិចតួចណាស់។ [pause: 1.0s]
+ប៉ុន្តែនៅក្រឡាទី ៦៤ ចំនួនគ្រាប់ស្រូវគឺ $2^{63}$ គ្រាប់ ដែលច្រើនជាងស្រូវទាំងអស់ក្នុងព្រះរាជាណាចក្រ។ [pause: 1.5s]
+នេះហើយជាអំណាចនៃស្វ័យគុណ។`,
+};
+
+$("templateSelect").addEventListener("change", (e) => {
+  const template = TEMPLATES[e.target.value];
+  e.target.value = "";
+  if (!template) return;
+  // សួរមុនជំនួសអត្ថបទដែលអ្នកប្រើសរសេរខ្លួនឯង
+  const current = textInput.value.trim();
+  if (current && !Object.values(TEMPLATES).includes(current) && !confirm(tr("confirmTemplate"))) return;
+  setText(template);
+  if (!$("mathOut").classList.contains("hidden")) renderMathPreview();
+});
 
 $("sampleMathBtn").addEventListener("click", () =>
   setText("សួស្តីប្អូនៗ ថ្ងៃនេះយើងសិក្សាអំពីអនុគមន៍ និងក្រាហ្វគណិតវិទ្យា។ ឧទាហរណ៍ x^2 + 3 = 7។")
@@ -124,6 +351,7 @@ $("clearTextBtn").addEventListener("click", () => {
 });
 textInput.addEventListener("input", () => {
   updateEditorStats();
+  saveDraft();
   if (!$("mathOut").classList.contains("hidden")) renderMathPreview();
 });
 
@@ -253,6 +481,7 @@ $("resetSettingsBtn").addEventListener("click", () => {
   pitchRange.value = DEFAULT_PITCH;
   cfgRange.value = DEFAULT_CFG;
   stylePromptInput.value = "";
+  saveDraft();
   syncSliderLabels();
   saveCurrentSettings();
 });
@@ -264,6 +493,7 @@ function updateEngineDependentUI() {
   $("stabilityGroup").classList.toggle("opacity-50", !isVox);
   cfgHint.classList.toggle("hidden", isVox);
   $("styleHint").classList.toggle("hidden", engineSelect.value === "gemini");
+  updateCloneHint();
 }
 
 // ===== កាតសំឡេង ធ្វើសមកាលកម្មជាមួយ #voiceSelect =====
@@ -361,18 +591,21 @@ function normalizeColabInput(raw) {
   return /^https:\/\/[^\s/]+$/i.test(v) ? v : null; // null = មិនត្រឹមត្រូវ
 }
 
+let serverState = "checking";
+
 function renderServerBadge(state) {
+  serverState = state;
   const dot = $("serverDot");
   const label = $("serverLabel");
   const map = {
-    checking: ["bg-stone-300", "កំពុងពិនិត្យ…"],
-    colab: ["bg-emerald-500", "Colab GPU"],
-    backup: ["bg-amber-500", "Backup API"],
-    offline: ["bg-red-500", "Server មិនដំណើរការ"],
+    checking: "bg-stone-300",
+    colab: "bg-emerald-500",
+    backup: "bg-amber-500",
+    offline: "bg-red-500",
   };
-  const [color, text] = map[state];
+  const color = map[state];
   dot.className = `h-2 w-2 rounded-full ${color}`;
-  label.textContent = text;
+  label.textContent = tr(`server.${state}`);
 }
 
 async function checkServerStatus(urlOverride = colabUrl) {
@@ -479,6 +712,7 @@ function buildTakeCard(id) {
   const root = $("takeTpl").content.firstElementChild.cloneNode(true);
   root.classList.add("empty");
   root.querySelector(".take-tag").textContent = id;
+  applyI18n(root);
   const slot = {
     id, root, blob: null, buffer: null, ws: null,
     audio: root.querySelector(".take-audio"),
@@ -563,6 +797,7 @@ async function loadTake(slot, blob, metaText) {
   slot.blob = blob;
   slot.url = URL.createObjectURL(blob);
   slot.root.classList.remove("empty");
+  slot.root.querySelector(".take-meta").removeAttribute("data-i18n");
   slot.root.querySelector(".take-meta").textContent = metaText;
   slot.root.querySelector(".take-meta").title = metaText;
   slot.playBtn.disabled = false;
@@ -589,7 +824,7 @@ function setTargetSlot(id) {
   document.querySelectorAll(".slot-btn").forEach((b) =>
     b.setAttribute("aria-checked", b.dataset.slot === id ? "true" : "false")
   );
-  $("generateLabel").textContent = `Generate Speech (បង្កើតសំឡេង) · ${id}`;
+  $("generateLabel").textContent = `${tr("generate")} · ${id}`;
 }
 document.querySelectorAll(".slot-btn").forEach((b) =>
   b.addEventListener("click", () => setTargetSlot(b.dataset.slot))
@@ -606,9 +841,9 @@ $("abSwapBtn").addEventListener("click", () => {
 
 // ===== បំប្លែងអត្ថបទទៅជាសំឡេង =====
 function describeTake() {
-  const voiceNames = { male: "គ្រូគណិត", female: "គ្រូបង្រៀន", narrator: "អ្នកនិទាន" };
+  const cloned = engineSelect.value === "voxcpm" && cloneVoiceSelect.value;
   const parts = [
-    voiceNames[voiceSelect.value] || voiceSelect.value,
+    cloned ? cloneVoiceSelect.selectedOptions[0].text : voiceSelect.selectedOptions[0].text,
     engineSelect.options[engineSelect.selectedIndex].text.split(" ")[0],
     `${Number(rateRange.value).toFixed(2)}×`,
   ];
@@ -618,10 +853,13 @@ function describeTake() {
 }
 
 // ការកំណត់សំឡេងបច្ចុប្បន្ន (ប្រើរួមដោយ Text to Speech និង Batch Mode)
-function currentVoiceSettings() {
+// (async ព្រោះសំឡេងគំរូក្នុង Browser ត្រូវបម្លែងជា base64 មុនផ្ញើ)
+async function currentVoiceSettings() {
   const isVox = engineSelect.value === "voxcpm";
   const narrator = voiceSelect.value === "narrator";
-  return {
+  const cloneId = isVox ? cloneVoiceSelect.value : "";
+  const isLocal = cloneId.startsWith(LOCAL_PREFIX);
+  const settings = {
     voice: narrator ? "male" : voiceSelect.value,
     voice_style: narrator ? "narrator" : null,
     rate: speedToRate(rateRange.value),
@@ -632,10 +870,17 @@ function currentVoiceSettings() {
     style_prompt: engineSelect.value === "gemini" ? stylePromptInput.value.trim() || null : null,
     uid: currentUid,
     custom_rules: activeRules(),
-    clone_voice_id: isVox ? $("cloneVoiceSelect")?.value || null : null,
+    clone_voice_id: isLocal ? null : cloneId || null,
     // ផ្ញើ Colab URL តែពេលវាដំណើរការ — បើមិនដូច្នោះ Backend ប្រើ Backup
     colab_url: isVox && colabUrl && colabOnline ? colabUrl : null,
   };
+  if (isLocal) {
+    const profile = profiles.find((p) => `${LOCAL_PREFIX}${p.id}` === cloneId);
+    if (!profile) throw new Error("រកមិនឃើញសំឡេងគំរូដែលបានជ្រើសទេ។");
+    settings.prompt_wav_b64 = await blobToBase64(profile.blob);
+    settings.prompt_text = profile.promptText || null;
+  }
+  return settings;
 }
 
 async function readErrorMessage(response) {
@@ -656,7 +901,6 @@ generateBtn.addEventListener("click", async () => {
 
   const slot = slots[targetSlot];
   const meta = describeTake();
-  const settings = currentVoiceSettings();
 
   generateBtn.disabled = true;
   generateBtn.classList.add("loading");
@@ -664,6 +908,7 @@ generateBtn.addEventListener("click", async () => {
   statusMsg.textContent = "កំពុងបំប្លែងសំឡេង... សូមរង់ចាំបន្តិច។";
 
   try {
+    const settings = await currentVoiceSettings();
     const response = await fetchWithWakeupNotice(API_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -802,16 +1047,20 @@ async function initAuth() {
 
 
 document.addEventListener("DOMContentLoaded", () => {
+  applyI18n();
   buildTakeCard("A");
   buildTakeCard("B");
   setTargetSlot("A");
   loadColabUrl();
   initAuth();
   loadSavedSettings();
+  restoreDraft();
+  setLanguage(lang);
   syncSliderLabels();
   syncVoiceCards();
   updateEngineDependentUI();
-  updateClonePanelVisibility();
+  loadVoiceProfiles();
+  loadSavedClonedVoices();
   updateEditorStats();
   loadQuota(currentUid);
   checkServerStatus();
@@ -827,8 +1076,7 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 
-// ===== Voice Cloning UI Logic (VoxCPM2) =====
-const voiceClonePanel = $("voiceClonePanel");
+// ===== Voice Cloning (VoxCPM2)៖ ថតសំឡេង / ផ្ទុកឯកសារ → Voice Profiles ក្នុង IndexedDB =====
 const cloneVoiceSelect = $("cloneVoiceSelect");
 const deleteCloneBtn = $("deleteCloneBtn");
 const cloneFileInput = $("cloneFileInput");
@@ -837,133 +1085,419 @@ const cloneFields = $("cloneFields");
 const clonePreviewAudio = $("clonePreviewAudio");
 const cloneNameInput = $("cloneNameInput");
 const clonePromptTextInput = $("clonePromptTextInput");
-const uploadCloneBtn = $("uploadCloneBtn");
+const saveProfileBtn = $("saveProfileBtn");
 const cloneStatusText = $("cloneStatusText");
-let pendingCloneFile = null;
+const recordBtn = $("recordBtn");
 
-async function loadSavedClonedVoices(selectVoiceId = null) {
-  if (!cloneVoiceSelect) return;
+const LOCAL_PREFIX = "local:"; // តម្លៃក្នុង dropdown៖ "local:<id>" = Browser, "vc_…" = Server
+const CLONE_KEY = "khmer_tts_studio_clone_voice";
+const VOICES_DB = "khmer_tts_studio_voices";
+const VOICES_STORE = "profiles";
+const MIN_REF_SEC = 5;
+const MAX_REF_SEC = 15;
+const REF_SAMPLE_RATE = 24000; // 15s mono ≈ 720KB
+const MAX_REF_FILE_BYTES = 15 * 1024 * 1024;
+
+let profiles = []; // { id, name, promptText, duration, createdAt, blob }
+let serverVoices = [];
+let profileUrls = [];
+let pendingClone = null; // { blob, duration }
+let cloneLoadId = 0;
+let previewWs = null;
+let selectedCloneVoice = "";
+try { selectedCloneVoice = localStorage.getItem(CLONE_KEY) || ""; } catch (_) {}
+
+let voicesDbPromise = null;
+function openVoicesDb() {
+  voicesDbPromise ||= new Promise((resolve, reject) => {
+    const req = indexedDB.open(VOICES_DB, 1);
+    req.onupgradeneeded = () =>
+      req.result.createObjectStore(VOICES_STORE, { keyPath: "id", autoIncrement: true });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => {
+      voicesDbPromise = null;
+      reject(req.error);
+    };
+  });
+  return voicesDbPromise;
+}
+
+// ដំណើរការសំណើមួយលើ store → ត្រឡប់លទ្ធផលក្រោយ transaction ចប់
+async function voicesTx(mode, action) {
+  const db = await openVoicesDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(VOICES_STORE, mode);
+    const req = action(tx.objectStore(VOICES_STORE));
+    tx.oncomplete = () => resolve(req.result);
+    tx.onabort = tx.onerror = () => reject(tx.error);
+  });
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(",")[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+function selectCloneVoice(value) {
+  selectedCloneVoice = value;
+  try { localStorage.setItem(CLONE_KEY, value); } catch (_) {}
+  renderVoiceOptions();
+}
+
+function updateCloneHint() {
+  $("cloneEngineHint").classList.toggle("hidden", engineSelect.value === "voxcpm" || !cloneVoiceSelect.value);
+}
+
+function useVoxEngine() {
+  if (engineSelect.value === "voxcpm") return;
+  engineSelect.value = "voxcpm";
+  engineSelect.dispatchEvent(new Event("change"));
+}
+
+function renderVoiceOptions() {
+  cloneVoiceSelect.replaceChildren(new Option(tr("defaultVoice"), ""));
+  const addGroup = (label, items) => {
+    if (!items.length) return;
+    const group = document.createElement("optgroup");
+    group.label = label;
+    items.forEach(([value, name]) => group.appendChild(new Option(`🎙️ ${name}`, value)));
+    cloneVoiceSelect.appendChild(group);
+  };
+  addGroup(tr("localVoices"), profiles.map((p) => [`${LOCAL_PREFIX}${p.id}`, p.name]));
+  addGroup(tr("serverVoices"), serverVoices.map((v) => [v.voice_id, v.name]));
+  cloneVoiceSelect.value = selectedCloneVoice;
+  if (cloneVoiceSelect.selectedIndex < 0) cloneVoiceSelect.value = "";
+  deleteCloneBtn.classList.toggle("hidden", !cloneVoiceSelect.value);
+  updateCloneHint();
+}
+
+// សំឡេងដែលបានផ្ទុកឡើង Server ពីមុន នៅតែប្រើបាន
+async function loadSavedClonedVoices() {
   try {
     const res = await fetch(`${API_BASE}/api/voices?uid=${encodeURIComponent(currentUid)}`);
     if (!res.ok) return;
-    const data = await res.json();
-    const currentVal = selectVoiceId || cloneVoiceSelect.value;
-    cloneVoiceSelect.innerHTML = '<option value="">ប្រើសំឡេង AI ដើម (Default)</option>';
-    (data.voices || []).forEach((v) => {
-      const opt = document.createElement("option");
-      opt.value = v.voice_id;
-      opt.textContent = `🎙️ ${v.name}`;
-      cloneVoiceSelect.appendChild(opt);
-    });
-    if (currentVal) cloneVoiceSelect.value = currentVal;
-    deleteCloneBtn.classList.toggle("hidden", !cloneVoiceSelect.value);
+    serverVoices = (await res.json()).voices || [];
+    renderVoiceOptions();
   } catch (_) {}
 }
 
-function updateClonePanelVisibility() {
-  const isVox = engineSelect.value === "voxcpm";
-  voiceClonePanel.classList.toggle("hidden", !isVox);
-  if (isVox) loadSavedClonedVoices();
+async function loadVoiceProfiles() {
+  try {
+    profiles = (await voicesTx("readonly", (store) => store.getAll())).reverse();
+  } catch (err) {
+    console.warn("Could not load voice profiles:", err);
+    cloneStatusText.textContent = "Browser នេះមិនអនុញ្ញាតឱ្យរក្សាទុកសំឡេងទេ។";
+  }
+  renderVoiceOptions();
+  renderProfileList();
 }
 
-engineSelect.addEventListener("change", updateClonePanelVisibility);
-updateClonePanelVisibility();
+function renderProfileList() {
+  profileUrls.forEach((u) => URL.revokeObjectURL(u));
+  profileUrls = [];
+  const items = profiles.map((profile) => {
+    const li = document.createElement("li");
+    li.className = "profile-item";
+    const name = document.createElement("span");
+    name.className = "dict-rule";
+    name.textContent = `${profile.name} · ${profile.duration.toFixed(1)}s`;
+    const use = document.createElement("button");
+    use.type = "button";
+    use.className = "btn";
+    use.textContent = tr("use");
+    use.addEventListener("click", () => {
+      useVoxEngine();
+      selectCloneVoice(`${LOCAL_PREFIX}${profile.id}`);
+      setView("tts");
+    });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "link-btn danger";
+    remove.textContent = tr("delete");
+    remove.addEventListener("click", () => deleteProfile(profile));
+    const audio = document.createElement("audio");
+    audio.controls = true;
+    audio.preload = "metadata";
+    const url = URL.createObjectURL(profile.blob);
+    profileUrls.push(url);
+    audio.src = url;
+    li.append(name, use, remove, audio);
+    return li;
+  });
+  if (!items.length) {
+    const empty = document.createElement("li");
+    empty.className = "hint";
+    empty.textContent = tr("noProfiles");
+    items.push(empty);
+  }
+  $("profileList").replaceChildren(...items);
+}
+
+async function deleteProfile(profile) {
+  if (!confirm(tr("confirmDeleteVoice", { name: profile.name }))) return;
+  try {
+    await voicesTx("readwrite", (store) => store.delete(profile.id));
+    if (selectedCloneVoice === `${LOCAL_PREFIX}${profile.id}`) selectCloneVoice("");
+    await loadVoiceProfiles();
+    cloneStatusText.textContent = "បានលុបសំឡេងគំរូរួចរាល់។";
+  } catch (err) {
+    cloneStatusText.textContent = `❌ លុបមិនបាន៖ ${err.message}`;
+  }
+}
 
 cloneVoiceSelect.addEventListener("change", () => {
-  deleteCloneBtn.classList.toggle("hidden", !cloneVoiceSelect.value);
+  if (cloneVoiceSelect.value) useVoxEngine();
+  selectCloneVoice(cloneVoiceSelect.value);
+});
+engineSelect.addEventListener("change", () => {
+  if (engineSelect.value === "voxcpm") loadSavedClonedVoices();
 });
 
-// ជ្រើស ឬទម្លាក់ឯកសារសំឡេងគំរូ
+deleteCloneBtn.addEventListener("click", async () => {
+  const value = cloneVoiceSelect.value;
+  if (!value) return;
+  if (value.startsWith(LOCAL_PREFIX)) {
+    const profile = profiles.find((p) => `${LOCAL_PREFIX}${p.id}` === value);
+    if (profile) await deleteProfile(profile);
+    return;
+  }
+  if (!confirm(tr("confirmDeleteVoice", { name: cloneVoiceSelect.selectedOptions[0].text }))) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/voices/${value}`, { method: "DELETE" });
+    if (!res.ok) throw new Error(await readErrorMessage(res));
+    serverVoices = serverVoices.filter((v) => v.voice_id !== value);
+    selectCloneVoice("");
+  } catch (err) {
+    cloneStatusText.textContent = `❌ ${err.message}`;
+  }
+});
+
+// ===== សំឡេងគំរូថ្មី (ពីការថត ឬឯកសារ) → WAV mono កាត់ត្រឹម ១៥ វិនាទី =====
+function resetCloneForm() {
+  cloneLoadId++;
+  pendingClone = null;
+  clonePreviewAudio.pause();
+  cloneFileInput.value = "";
+  cloneNameInput.value = "";
+  clonePromptTextInput.value = "";
+  $("cloneDropText").textContent = tr("dropText");
+  cloneFields.classList.add("hidden");
+}
+
+async function setCloneSource(blob, label, defaultName) {
+  const loadId = ++cloneLoadId;
+  pendingClone = null;
+  cloneFields.classList.add("hidden");
+  cloneStatusText.textContent = "កំពុងអានសំឡេង…";
+  try {
+    const source = await getAudioCtx().decodeAudioData(await blob.arrayBuffer());
+    const duration = Math.min(source.duration, MAX_REF_SEC);
+    if (duration < 1) throw new Error("too short");
+    const offline = new OfflineAudioContext(1, Math.floor(duration * REF_SAMPLE_RATE), REF_SAMPLE_RATE);
+    const node = offline.createBufferSource();
+    node.buffer = source;
+    node.connect(offline.destination);
+    node.start();
+    const rendered = await offline.startRendering();
+    if (loadId !== cloneLoadId) return; // មានឯកសារថ្មីជំនួសហើយ
+
+    pendingClone = { blob: encodeWav(rendered), duration };
+    cloneFields.classList.remove("hidden");
+    $("cloneDropText").textContent = label || tr("dropText");
+    if (clonePreviewAudio.src) URL.revokeObjectURL(clonePreviewAudio.src);
+    const url = URL.createObjectURL(pendingClone.blob);
+    clonePreviewAudio.src = url;
+    previewWs ??= createWaveform($("cloneWave"), clonePreviewAudio);
+    previewWs?.load(url, [rendered.getChannelData(0)], duration)
+      .catch((err) => console.warn("Waveform load failed:", err));
+    if (!cloneNameInput.value.trim()) cloneNameInput.value = defaultName.slice(0, 60);
+    cloneStatusText.textContent =
+      duration < MIN_REF_SEC ? `⚠️ ខ្លីពេក (${duration.toFixed(1)} វិនាទី) — ណែនាំ ៥–១៥ វិនាទី`
+      : source.duration > MAX_REF_SEC ? `⚠️ បានកាត់យកតែ ${MAX_REF_SEC} វិនាទីដំបូង`
+      : `✅ រយៈពេល ${duration.toFixed(1)} វិនាទី`;
+  } catch (err) {
+    if (loadId !== cloneLoadId) return;
+    console.warn("Could not read reference audio:", err);
+    cloneStatusText.textContent = "❌ មិនអាចអានសំឡេងនេះបានទេ (សូមប្រើ WAV ឬ MP3 យ៉ាងតិច ១ វិនាទី)។";
+  }
+}
+
 function setCloneFile(file) {
   if (!file) return;
   if (!file.type.startsWith("audio/") && !/\.(m4a|mp3|wav|ogg|webm)$/i.test(file.name)) {
-    cloneStatusText.textContent = "សូមជ្រើសឯកសារសំឡេង (.wav, .mp3, .m4a)។";
+    cloneStatusText.textContent = "សូមជ្រើសឯកសារសំឡេង (.wav, .mp3)។";
     return;
   }
-  pendingCloneFile = file;
-  $("cloneDropText").textContent = file.name;
-  cloneFields.classList.remove("hidden");
-  if (clonePreviewAudio.src) URL.revokeObjectURL(clonePreviewAudio.src);
-  clonePreviewAudio.src = URL.createObjectURL(file);
-  clonePreviewAudio.onloadedmetadata = () => {
-    const d = clonePreviewAudio.duration;
-    cloneStatusText.textContent =
-      d < 3 ? `⚠️ ខ្លីពេក (${d.toFixed(1)} វិនាទី) — ណែនាំ ៣–១០ វិនាទី`
-      : d > 10 ? `⚠️ វែងជាង ១០ វិនាទី (${d.toFixed(1)}) — ប្រព័ន្ធនឹងកាត់យក ២០ វិនាទីដំបូង`
-      : `✅ រយៈពេល ${d.toFixed(1)} វិនាទី`;
-  };
-  if (!cloneNameInput.value.trim()) cloneNameInput.value = file.name.replace(/\.[^/.]+$/, "");
+  if (file.size > MAX_REF_FILE_BYTES) {
+    cloneStatusText.textContent = "ឯកសារសំឡេងធំពេក (អតិបរមា 15MB)។";
+    return;
+  }
+  cloneNameInput.value = "";
+  setCloneSource(file, file.name, file.name.replace(/\.[^/.]+$/, ""));
 }
 
 cloneDrop.addEventListener("click", () => cloneFileInput.click());
 cloneDrop.addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); cloneFileInput.click(); }
 });
-cloneFileInput.addEventListener("change", () => setCloneFile(cloneFileInput.files?.[0]));
+cloneFileInput.addEventListener("change", () => {
+  setCloneFile(cloneFileInput.files?.[0]);
+  cloneFileInput.value = ""; // អនុញ្ញាតឱ្យជ្រើសឯកសារដដែលម្តងទៀត
+});
 ["dragenter", "dragover"].forEach((ev) =>
   cloneDrop.addEventListener(ev, (e) => {
     e.preventDefault();
-    cloneDrop.classList.add("border-accent", "bg-accent-soft/40");
+    cloneDrop.classList.add("border-accent");
   })
 );
 ["dragleave", "drop"].forEach((ev) =>
   cloneDrop.addEventListener(ev, (e) => {
     e.preventDefault();
-    cloneDrop.classList.remove("border-accent", "bg-accent-soft/40");
+    cloneDrop.classList.remove("border-accent");
   })
 );
 cloneDrop.addEventListener("drop", (e) => setCloneFile(e.dataTransfer?.files?.[0]));
 
-uploadCloneBtn.addEventListener("click", async () => {
-  const file = pendingCloneFile;
-  if (!file) {
-    cloneStatusText.textContent = "សូមជ្រើសរើសឯកសារសំឡេងគំរូ (.wav, .mp3, .m4a) ជាមុនសិន។";
+saveProfileBtn.addEventListener("click", async () => {
+  if (!pendingClone) return;
+  const name = cloneNameInput.value.trim() || "សំឡេងគំរូរបស់ខ្ញុំ";
+  saveProfileBtn.disabled = true;
+  try {
+    const id = await voicesTx("readwrite", (store) =>
+      store.add({
+        name,
+        promptText: clonePromptTextInput.value.trim(),
+        duration: pendingClone.duration,
+        createdAt: Date.now(),
+        blob: pendingClone.blob,
+      })
+    );
+    resetCloneForm();
+    selectedCloneVoice = `${LOCAL_PREFIX}${id}`;
+    try { localStorage.setItem(CLONE_KEY, selectedCloneVoice); } catch (_) {}
+    await loadVoiceProfiles();
+    cloneStatusText.textContent = `✅ រក្សាទុក «${name}» រួចរាល់ ហើយបានជ្រើសវាក្នុង «សំឡេងគំរូ»។`;
+  } catch (err) {
+    console.warn("Could not save voice profile:", err);
+    cloneStatusText.textContent = "❌ មិនអាចរក្សាទុកក្នុង Browser បានទេ។";
+  } finally {
+    saveProfileBtn.disabled = false;
+  }
+});
+
+// ===== ថតសំឡេងពីមីក្រូហ្វូន (MediaRecorder, ៥–១៥ វិនាទី) =====
+let recording = null; // { recorder, stream, startedAt, timer, frame, source }
+
+function renderRecordButton() {
+  $("recordLabel").textContent = tr(recording ? "recordStop" : "recordStart");
+  recordBtn.setAttribute("aria-pressed", String(Boolean(recording)));
+}
+
+function showRecordTime(seconds) {
+  const el = $("recordTimer");
+  el.textContent = `${seconds.toFixed(1)}s / ${MAX_REF_SEC}s`;
+  el.classList.toggle("ok", seconds >= MIN_REF_SEC);
+}
+
+// រលកសំឡេងផ្ទាល់ពេលកំពុងថត
+function drawMeter(rec, analyser) {
+  const canvas = $("recordMeter");
+  const g = canvas.getContext("2d");
+  const data = new Uint8Array(analyser.fftSize);
+  const color = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  const draw = () => {
+    analyser.getByteTimeDomainData(data);
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    g.strokeStyle = color;
+    g.lineWidth = 2;
+    g.beginPath();
+    data.forEach((v, i) => {
+      const x = (i / (data.length - 1)) * canvas.width;
+      const y = (v / 255) * canvas.height;
+      if (i) g.lineTo(x, y);
+      else g.moveTo(x, y);
+    });
+    g.stroke();
+    rec.frame = requestAnimationFrame(draw);
+  };
+  draw();
+}
+
+async function startRecording() {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    cloneStatusText.textContent = "Browser នេះមិនអាចថតសំឡេងបានទេ — សូមផ្ទុកឯកសារជំនួស។";
     return;
   }
-  uploadCloneBtn.disabled = true;
-  cloneStatusText.textContent = "កំពុងផ្ទុកឡើង និងបម្លែងសំឡេងគំរូ 48kHz...";
+  recordBtn.disabled = true;
+  let stream;
   try {
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("name", cloneNameInput.value.trim() || "សំឡេងគំរូរបស់ខ្ញុំ");
-    formData.append("prompt_text", clonePromptTextInput.value.trim());
-    formData.append("uid", currentUid);
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const recorder = new MediaRecorder(stream);
+    const parts = [];
+    const rec = { recorder, stream, startedAt: 0, timer: null, frame: 0, source: null };
+    recorder.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+    recorder.onstop = () => finishRecording(rec, new Blob(parts, { type: recorder.mimeType }));
 
-    const res = await fetch(`${API_BASE}/api/voices/upload`, { method: "POST", body: formData });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || "ផ្ទុកសំឡេងបរាជ័យ");
+    const ctx = getAudioCtx();
+    await ctx.resume();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    rec.source = ctx.createMediaStreamSource(stream);
+    rec.source.connect(analyser);
 
-    await loadSavedClonedVoices(data.voice_id);
-    cloneStatusText.textContent = `✅ រក្សាទុក «${data.name}» រួចរាល់! សូមចុចបំប្លែងទៅជាសំឡេងដើម្បីសាកល្បង។`;
-    pendingCloneFile = null;
-    cloneFileInput.value = "";
-    cloneNameInput.value = "";
-    clonePromptTextInput.value = "";
-    $("cloneDropText").textContent = "ទម្លាក់សំឡេងគំរូនៅទីនេះ";
-    cloneFields.classList.add("hidden");
+    resetCloneForm();
+    recorder.start();
+    rec.startedAt = performance.now();
+    recording = rec;
+    showRecordTime(0);
+    rec.timer = setInterval(() => {
+      const elapsed = (performance.now() - rec.startedAt) / 1000;
+      showRecordTime(Math.min(elapsed, MAX_REF_SEC));
+      if (elapsed >= MAX_REF_SEC) stopRecording();
+    }, 100);
+    drawMeter(rec, analyser);
+    cloneStatusText.textContent = "🔴 កំពុងថត… សូមនិយាយយ៉ាងតិច ៥ វិនាទី។";
   } catch (err) {
-    cloneStatusText.textContent = `❌ ${err.message}`;
+    console.warn("Recording failed:", err);
+    stream?.getTracks().forEach((t) => t.stop());
+    cloneStatusText.textContent =
+      err.name === "NotAllowedError"
+        ? "❌ សូមអនុញ្ញាតឱ្យ Browser ប្រើមីក្រូហ្វូន។"
+        : "❌ មិនអាចប្រើមីក្រូហ្វូនបានទេ។";
   } finally {
-    uploadCloneBtn.disabled = false;
+    recordBtn.disabled = false;
+    renderRecordButton();
   }
-});
+}
 
-deleteCloneBtn.addEventListener("click", async () => {
-  const vid = cloneVoiceSelect.value;
-  if (!vid) return;
-  await fetch(`${API_BASE}/api/voices/${vid}`, { method: "DELETE" });
-  await loadSavedClonedVoices("");
-  cloneStatusText.textContent = "បានលុបសំឡេងគំរូរួចរាល់។";
-});
+function stopRecording() {
+  const rec = recording;
+  if (!rec) return;
+  recording = null;
+  rec.duration = (performance.now() - rec.startedAt) / 1000;
+  clearInterval(rec.timer);
+  cancelAnimationFrame(rec.frame);
+  rec.recorder.stop();
+  renderRecordButton();
+}
+
+function finishRecording(rec, blob) {
+  rec.source.disconnect();
+  rec.stream.getTracks().forEach((t) => t.stop());
+  if (rec.duration < MIN_REF_SEC) {
+    cloneStatusText.textContent = `⚠️ ខ្លីពេក (${rec.duration.toFixed(1)} វិនាទី) — សូមថតយ៉ាងតិច ${MIN_REF_SEC} វិនាទី។`;
+    return;
+  }
+  setCloneSource(blob, "", `សំឡេងថត ${new Date().toLocaleDateString()}`);
+}
+
+recordBtn.addEventListener("click", () => (recording ? stopRecording() : startRecording()));
 
 // ===== Sidebar៖ ប្តូរទិដ្ឋភាព និងបើក/បិទលើទូរស័ព្ទ =====
-const VIEW_TITLES = {
-  tts: "Text to Speech",
-  clone: "Voice Cloning",
-  math: "Math Preview",
-  batch: "Batch / Lesson Mode",
-  history: "Audio History",
-};
 const navButtons = document.querySelectorAll("button.nav-item");
 
 function setSidebarOpen(open) {
@@ -973,7 +1507,8 @@ function setSidebarOpen(open) {
 
 function setView(view) {
   document.body.dataset.view = view;
-  $("viewTitle").textContent = VIEW_TITLES[view];
+  $("viewTitle").textContent = tr(`view.${view}`);
+  if (view !== "clone") stopRecording();
   navButtons.forEach((b) => {
     if (b.dataset.view === view) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
@@ -987,10 +1522,7 @@ navButtons.forEach((btn) =>
     setView(view);
     if (view === "history") renderHistory();
     // Voice Cloning ដំណើរការតែជាមួយ VoxCPM2
-    if (view === "clone" && engineSelect.value !== "voxcpm") {
-      engineSelect.value = "voxcpm";
-      engineSelect.dispatchEvent(new Event("change"));
-    }
+    if (view === "clone") useVoxEngine();
     if (view === "math") {
       if (textInput.value.trim()) {
         normalizeBtn.click();
@@ -1027,7 +1559,6 @@ const mergeBtn = $("mergeBtn");
 const srtBtn = $("srtBtn");
 const fastSplitBtn = $("fastSplitBtn");
 const batchStatus = $("batchStatus");
-const STATUS_LABELS = { pending: "Pending", generating: "Generating...", ready: "Ready", error: "Error" };
 const MAX_CONSECUTIVE_ERRORS = 2;
 const BATCH_CONCURRENCY = 3; // ចំនួនកំណាត់ដែលបង្កើតក្នុងពេលតែមួយ
 
@@ -1037,15 +1568,16 @@ let stopRequested = false;
 let preparing = false;
 let exporting = false;
 
-batchInput.addEventListener("input", () => {
-  $("batchCharCount").textContent = `${batchInput.value.length.toLocaleString()} / 20,000 តួអក្សរ`;
-});
+function updateBatchCharCount() {
+  $("batchCharCount").textContent = tr("charCount", { n: batchInput.value.length.toLocaleString(), max: "20,000" });
+}
+batchInput.addEventListener("input", updateBatchCharCount);
 
 function updateBatchControls() {
   const done = chunks.filter((c) => c.status === "ready").length;
   $("batchProgress").max = chunks.length || 1;
   $("batchProgress").value = done;
-  $("batchProgressText").textContent = `${done} / ${chunks.length} completed`;
+  $("batchProgressText").textContent = tr("batchProgress", { done, total: chunks.length });
   generateAllBtn.disabled = batchBusy || preparing || !chunks.length;
   generateAllBtn.classList.toggle("loading", batchBusy);
   prepareBtn.disabled = fastSplitBtn.disabled = batchBusy || preparing;
@@ -1057,7 +1589,7 @@ function updateBatchControls() {
 function setChunkStatus(chunk, status, error = "") {
   chunk.status = status;
   chunk.el.dataset.status = status;
-  chunk.el.querySelector(".chunk-badge").textContent = STATUS_LABELS[status];
+  chunk.el.querySelector(".chunk-badge").textContent = tr(`chunk.${status}`);
   chunk.errorEl.textContent = error;
   chunk.errorEl.classList.toggle("hidden", !error);
   updateBatchControls();
@@ -1078,6 +1610,7 @@ function buildChunkCard(text, index) {
     url: null,
   };
   el.querySelector(".chunk-num").textContent = `#${index + 1}`;
+  applyI18n(el);
   chunk.textEl.value = text;
   // កែអត្ថបទ → សំឡេងចាស់លែងត្រូវគ្នា ត្រូវបង្កើតឡើងវិញ (នៅតែអាចស្តាប់បាន)
   chunk.textEl.addEventListener("input", () => {
@@ -1086,7 +1619,13 @@ function buildChunkCard(text, index) {
   chunk.regenBtn.addEventListener("click", async () => {
     if (batchBusy) return;
     batchBusy = true;
-    const result = await generateChunk(chunk, currentVoiceSettings());
+    updateBatchControls();
+    let result;
+    try {
+      result = await generateChunk(chunk, await currentVoiceSettings());
+    } catch (err) {
+      result = { ok: false, error: err.message };
+    }
     batchBusy = false;
     updateBatchControls();
     batchStatus.textContent = result.ok ? "" : `កំហុស៖ ${result.error}`;
@@ -1236,7 +1775,16 @@ generateAllBtn.addEventListener("click", async () => {
   stopBatchBtn.disabled = false;
   updateBatchControls();
   // ការកំណត់ដដែលសម្រាប់ជួរទាំងមូល ដើម្បីឱ្យសំឡេងស៊ីគ្នា
-  const settings = currentVoiceSettings();
+  let settings;
+  try {
+    settings = await currentVoiceSettings();
+  } catch (err) {
+    batchBusy = false;
+    stopBatchBtn.disabled = true;
+    updateBatchControls();
+    batchStatus.textContent = `កំហុស៖ ${err.message}`;
+    return;
+  }
   let failures = 0;
   let consecutive = 0;
   let halted = "";
@@ -1367,7 +1915,7 @@ function saveRules() {
 function resetDictForm() {
   editingRule = null;
   $("dictForm").reset();
-  $("dictSave").textContent = "បន្ថែម";
+  $("dictSave").textContent = tr("add");
   $("dictCancel").classList.add("hidden");
 }
 
@@ -1378,7 +1926,7 @@ function renderRules() {
     const toggle = document.createElement("input");
     toggle.type = "checkbox";
     toggle.checked = rule.enabled !== false;
-    toggle.setAttribute("aria-label", `បើកប្រើ ${rule.find}`);
+    toggle.setAttribute("aria-label", tr("enableRule", { name: rule.find }));
     toggle.addEventListener("change", () => {
       rule.enabled = toggle.checked;
       saveRules();
@@ -1389,19 +1937,19 @@ function renderRules() {
     const edit = document.createElement("button");
     edit.type = "button";
     edit.className = "link-btn";
-    edit.textContent = "កែ";
+    edit.textContent = tr("edit");
     edit.addEventListener("click", () => {
       editingRule = rule;
       $("dictFind").value = rule.find;
       $("dictReplace").value = rule.replace;
-      $("dictSave").textContent = "រក្សាទុក";
+      $("dictSave").textContent = tr("save");
       $("dictCancel").classList.remove("hidden");
       $("dictFind").focus();
     });
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "link-btn danger";
-    remove.textContent = "លុប";
+    remove.textContent = tr("delete");
     remove.addEventListener("click", () => {
       rules = rules.filter((r) => r !== rule);
       if (editingRule === rule) resetDictForm();
@@ -1569,3 +2117,31 @@ async function renderHistory() {
     status.textContent = "Browser នេះមិនអនុញ្ញាតឱ្យរក្សាទុកប្រវត្តិទេ។";
   }
 }
+
+// ===== ប្តូរភាសា =====
+function setLanguage(next) {
+  lang = next === "en" ? "en" : "km";
+  try { localStorage.setItem(LANG_KEY, lang); } catch (_) {}
+  document.documentElement.lang = lang;
+  applyI18n();
+  document.querySelectorAll(".lang-btn").forEach((b) =>
+    b.setAttribute("aria-pressed", String(b.dataset.lang === lang))
+  );
+  // អត្ថបទដែល JavaScript បង្កើត ត្រូវគូរឡើងវិញ
+  $("viewTitle").textContent = tr(`view.${document.body.dataset.view}`);
+  renderServerBadge(serverState);
+  setTargetSlot(targetSlot);
+  updateEditorStats();
+  updateBatchCharCount();
+  updateBatchControls();
+  chunks.forEach((c) => (c.el.querySelector(".chunk-badge").textContent = tr(`chunk.${c.status}`)));
+  renderRules();
+  $("dictSave").textContent = tr(editingRule ? "save" : "add");
+  renderVoiceOptions();
+  renderProfileList();
+  renderRecordButton();
+  if (!pendingClone) $("cloneDropText").textContent = tr("dropText");
+}
+document.querySelectorAll(".lang-btn").forEach((b) =>
+  b.addEventListener("click", () => setLanguage(b.dataset.lang))
+);

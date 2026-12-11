@@ -93,7 +93,7 @@ button.nav-item:hover { background: var(--raised); color: var(--text); }
 .topbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; min-height: 64px; padding: 10px 20px 10px 28px; border-bottom: 1px solid var(--border); }
 .topbar h2 { font-size: 17px; white-space: nowrap; }
 .text-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.account { margin-left: auto; }
+.account { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .user-badge { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 99px; padding: 3px 12px 3px 4px; }
 .user-badge img { width: 24px; height: 24px; border-radius: 50%; }
 #userEmail { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-muted); }
@@ -142,18 +142,39 @@ input::placeholder, textarea::placeholder { color: #8e949a; }
 .preview h3 { color: var(--accent); font-size: 12.5px; }
 
 /* ===== Voice Cloning ===== */
-.clone { width: 100%; max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; flex-shrink: 0; }
+#cloneView { width: 100%; max-width: 860px; margin: 0 auto; flex-shrink: 0; gap: 16px; }
+.clone { display: flex; flex-direction: column; gap: 14px; }
 .clone .card-head { margin-bottom: 0; }
-#cloneDrop { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 44px 16px; text-align: center; font-weight: 500; border: 2px dashed var(--border-input); border-radius: 14px; background: var(--input); cursor: pointer; transition: .15s; overflow-wrap: anywhere; }
+.recorder { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--input); }
+.recorder-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #fff; }
+#recordBtn[aria-pressed="true"] { background: #c5221f; border-color: var(--red); }
+#recordBtn[aria-pressed="true"] .rec-dot { border-radius: 2px; }
+.record-timer { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.record-timer.ok { color: var(--green); }
+#recordMeter { width: 100%; height: 48px; }
+#cloneDrop { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 16px; text-align: center; font-weight: 500; border: 2px dashed var(--border-input); border-radius: 14px; background: var(--input); cursor: pointer; transition: .15s; overflow-wrap: anywhere; }
 #cloneDrop:hover, #cloneDrop.border-accent { border-color: var(--primary); background: var(--accent-soft); }
+.wave.clone-wave { flex: none; width: 100%; }
 #clonePreviewAudio { width: 100%; height: 36px; }
+.dict-list li.profile-item { flex-wrap: wrap; }
+.profile-item audio { width: 100%; height: 32px; }
 
 /* ===== ប្តូរទិដ្ឋភាព ===== */
+body:not([data-view="clone"]) #cloneView,
 body[data-view="clone"] #editorView,
+body[data-view="clone"] #studioBar,
 body[data-view="clone"] .text-actions { display: none; }
-body:not([data-view="clone"]) #voiceClonePanel { display: none; }
-/* បញ្ជីសំឡេងគំរូ បង្ហាញតែពេលជ្រើស VoxCPM2 */
-body:has(#voiceClonePanel.hidden) #cloneVoiceRow { display: none; }
+
+/* ===== គំរូមេរៀន ===== */
+.template-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.template-row .label { margin-bottom: 0; }
+.template-row .field { flex: 1; min-width: 200px; max-width: 360px; }
+
+/* ===== ប្តូរភាសា ===== */
+.lang-btn { padding: 1px 10px; border-radius: 7px; border: 1px solid transparent; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.lang-btn:hover { color: #fff; }
+.lang-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--primary); color: #fff; }
 
 /* ===== Batch / Lesson Mode ===== */
 body:not([data-view="batch"]) #batchView,

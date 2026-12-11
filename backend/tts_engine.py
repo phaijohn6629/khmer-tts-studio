@@ -87,6 +87,8 @@ async def synthesize_khmer_speech(
     remote_url: Optional[str] = None,
     style_prompt: Optional[str] = None,
     custom_rules: Optional[List[Tuple[str, str]]] = None,
+    prompt_wav: Optional[bytes] = None,
+    prompt_text: Optional[str] = None,
 ) -> bytes:
     """បំប្លែងអត្ថបទខ្មែរទៅជាសំឡេង MP3 (ជា bytes ក្នុង RAM)។"""
     provider = get_provider(engine)
@@ -101,6 +103,8 @@ async def synthesize_khmer_speech(
             "clone_voice_id": clone_voice_id, "cfg_value": cfg_value,
             "voice_style": voice_style, "remote_url": remote_url,
         }
+        if prompt_wav:  # សំឡេងគំរូពី Browser
+            options.update(prompt_wav=prompt_wav, prompt_text=prompt_text)
     elif engine == "gemini":
         # ការណែនាំស្ទីលបញ្ជូនដាច់ពីអត្ថបទ — មិនឆ្លងកាត់ការ normalize ហើយមិនប៉ះរូបមន្ត
         options = {"style_prompt": style_prompt}

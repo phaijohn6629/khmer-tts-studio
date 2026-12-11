@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import re
 import shutil
@@ -41,6 +42,7 @@ UPLOADED_VOICES_DIR.mkdir(parents=True, exist_ok=True)
 MAX_VOICE_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB
 MAX_MERGE_CHUNKS = 300
 MAX_MERGE_BYTES = 80 * 1024 * 1024  # 80 MB
+MAX_REFERENCE_B64_CHARS = 2_000_000  # WAV ~1.5MB (Frontend ផ្ញើ ≤15 វិនាទី 24kHz mono ≈ 720KB)
 
 
 class PronunciationRule(BaseModel):
@@ -57,6 +59,9 @@ class TTSRequest(BaseModel):
     studio: bool = Field(default=True)
     uid: str = Field(default="guest")
     clone_voice_id: Optional[str] = Field(default=None)
+    # សំឡេងគំរូពី Voice Profile ក្នុង Browser (WAV ជា base64) — ប្រើតែជាមួយ VoxCPM2
+    prompt_wav_b64: Optional[str] = Field(default=None, max_length=MAX_REFERENCE_B64_CHARS)
+    prompt_text: Optional[str] = Field(default=None, max_length=500)
     cfg_value: float = Field(default=2.0, ge=1.0, le=3.0)
     voice_style: Optional[str] = Field(default=None, pattern="^narrator$")
     colab_url: Optional[str] = Field(default=None, max_length=200)
@@ -271,9 +276,23 @@ def delete_cloned_voice(voice_id: str):
     return {"deleted": voice_id}
 
 
+def decode_reference_wav(data: Optional[str]) -> Optional[bytes]:
+    """ឌិកូដសំឡេងគំរូ base64 ហើយពិនិត្យថាជា WAV ពិតប្រាកដ។"""
+    if not data:
+        return None
+    try:
+        wav = base64.b64decode(data, validate=True)
+    except ValueError:
+        wav = b""
+    if wav[:4] != b"RIFF" or wav[8:12] != b"WAVE":
+        raise HTTPException(status_code=400, detail="សំឡេងគំរូត្រូវតែជាឯកសារ WAV ត្រឹមត្រូវ។")
+    return wav
+
+
 @app.post("/api/tts")
 async def generate_tts(req: TTSRequest):
     char_count = len(req.text)
+    prompt_wav = decode_reference_wav(req.prompt_wav_b64) if req.engine == "voxcpm" else None
 
     allowed, quota_info = check_quota(req.uid, req.engine, char_count)
     if not allowed:
@@ -293,6 +312,8 @@ async def generate_tts(req: TTSRequest):
             remote_url=await resolve_remote_url(req.colab_url),
             style_prompt=req.style_prompt,
             custom_rules=[(r.find, r.replace) for r in req.custom_rules],
+            prompt_wav=prompt_wav,
+            prompt_text=req.prompt_text,
         )
 
         log_usage(req.uid, req.engine, char_count)

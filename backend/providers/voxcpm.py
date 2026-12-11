@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import tempfile
 import threading
 import time
 import urllib.error
@@ -161,28 +162,42 @@ def _resolve_clone_voice(clone_voice_id: Optional[str]) -> Tuple[Optional[str], 
     return None, None
 
 
+DEFAULT_PROMPT_TEXT = "សួស្តីប្អូនៗ ថ្ងៃនេះយើងសិក្សាមេរៀនថ្មីជាមួយគ្នា។"
+
+
 def _generate_local_wav(
     text: str,
     voice_key: str,
     clone_voice_id: Optional[str] = None,
     cfg_value: float = 2.0,
     voice_style: Optional[str] = None,
+    prompt_wav_bytes: Optional[bytes] = None,
+    prompt_text: Optional[str] = None,
 ) -> bytes:
     """បង្កើត WAV 48kHz ផ្ទាល់នៅលើម៉ាស៊ីន (Mac Apple Silicon MPS / GPU / CPU)។"""
     import soundfile as sf  # type: ignore
 
     model = _get_local_model()
-    prompt_wav, prompt_text = _resolve_clone_voice(clone_voice_id)
 
-    if prompt_wav and os.path.exists(prompt_wav):
-        safe_prompt_text = (prompt_text or "").strip() or "សួស្តីប្អូនៗ ថ្ងៃនេះយើងសិក្សាមេរៀនថ្មីជាមួយគ្នា។"
-        wav = model.generate(
+    def clone(path: str, transcript: Optional[str]):
+        return model.generate(
             text=text,
-            prompt_wav_path=prompt_wav,
-            prompt_text=safe_prompt_text,
+            prompt_wav_path=path,
+            prompt_text=(transcript or "").strip() or DEFAULT_PROMPT_TEXT,
             cfg_value=cfg_value,
             inference_timesteps=10,
         )
+
+    saved_wav, saved_text = _resolve_clone_voice(clone_voice_id)
+
+    if prompt_wav_bytes:
+        # ម៉ូដែលទទួលតែផ្លូវឯកសារ → ឯកសារបណ្តោះអាសន្ន លុបភ្លាមក្រោយប្រើ
+        with tempfile.NamedTemporaryFile(suffix=".wav") as tmp:
+            tmp.write(prompt_wav_bytes)
+            tmp.flush()
+            wav = clone(tmp.name, prompt_text)
+    elif saved_wav and os.path.exists(saved_wav):
+        wav = clone(saved_wav, saved_text)
     else:
         styled_text = f"({_voice_design_prompt(voice_key, voice_style)}){text}"
         wav = model.generate(
@@ -204,21 +219,24 @@ def _generate_remote_audio(
     cfg_value: float = 2.0,
     voice_style: Optional[str] = None,
     remote_url: Optional[str] = None,
+    prompt_wav_bytes: Optional[bytes] = None,
+    prompt_text: Optional[str] = None,
 ) -> bytes:
     """ហៅ VoxCPM2 Remote Server (សម្រាប់ Render ឬ Cloud GPU endpoint)។"""
     url = remote_url or _api_url()
-    prompt_wav, prompt_text = _resolve_clone_voice(clone_voice_id)
+    if not prompt_wav_bytes:
+        saved_wav, prompt_text = _resolve_clone_voice(clone_voice_id)
+        if saved_wav and os.path.exists(saved_wav):
+            prompt_wav_bytes = Path(saved_wav).read_bytes()
     payload = {
         "text": text,
         "voice": voice_key,
         "style_prompt": _voice_design_prompt(voice_key, voice_style),
         "cfg_value": cfg_value,
     }
-    if prompt_wav and os.path.exists(prompt_wav):
-        payload["prompt_wav_b64"] = base64.b64encode(
-            Path(prompt_wav).read_bytes()
-        ).decode("ascii")
-        payload["prompt_text"] = (prompt_text or "").strip() or "សួស្តីប្អូនៗ ថ្ងៃនេះយើងសិក្សាមេរៀនថ្មីជាមួយគ្នា។"
+    if prompt_wav_bytes:
+        payload["prompt_wav_b64"] = base64.b64encode(prompt_wav_bytes).decode("ascii")
+        payload["prompt_text"] = (prompt_text or "").strip() or DEFAULT_PROMPT_TEXT
 
     headers = {"Content-Type": "application/json"}
     if _api_key():
@@ -274,17 +292,19 @@ async def _synthesize_segment(
     cfg_value: float = 2.0,
     voice_style: Optional[str] = None,
     remote_url: Optional[str] = None,
+    prompt_wav: Optional[bytes] = None,
+    prompt_text: Optional[str] = None,
 ) -> bytes:
     async with semaphore:
         if remote_url or _api_url():
             raw_audio = await asyncio.to_thread(
                 _generate_remote_audio, text, voice_key, clone_voice_id,
-                cfg_value, voice_style, remote_url,
+                cfg_value, voice_style, remote_url, prompt_wav, prompt_text,
             )
         else:
             raw_audio = await asyncio.to_thread(
                 _generate_local_wav, text, voice_key, clone_voice_id,
-                cfg_value, voice_style,
+                cfg_value, voice_style, prompt_wav, prompt_text,
             )
     return await _audio_to_mp3(raw_audio)
 
@@ -306,13 +326,15 @@ class VoxCPMProvider(TTSProvider):
         cfg_value: float = 2.0,
         voice_style: Optional[str] = None,
         remote_url: Optional[str] = None,
+        prompt_wav: Optional[bytes] = None,
+        prompt_text: Optional[str] = None,
     ) -> bytes:
         semaphore = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
         clips = await asyncio.gather(
             *(
                 _synthesize_segment(
                     text, voice_key, semaphore, clone_voice_id,
-                    cfg_value, voice_style, remote_url,
+                    cfg_value, voice_style, remote_url, prompt_wav, prompt_text,
                 )
                 for text, _ in segments
             )
