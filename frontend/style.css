@@ -396,7 +396,152 @@ details[open] summary svg { transform: rotate(180deg); }
   50% { box-shadow: var(--edge), 0 0 0 2px rgba(138, 180, 248, .3), 0 0 22px -2px rgba(79, 142, 247, .6); }
 }
 
+/* ============================================================
+   Floating Bento + Glassmorphism
+   ស្រទាប់រចនាបថ៖ ផ្ទៃពពកពណ៌ខាងក្រោយ + កាតកញ្ចក់អណ្តែត
+   ============================================================ */
+:root {
+  --bg: #0c0e14;
+  --glass: rgba(34, 37, 47, .62);
+  --glass-strong: rgba(30, 33, 42, .86);
+  --glass-well: rgba(12, 13, 18, .62);
+  --hairline: rgba(255, 255, 255, .09);
+  --hairline-top: rgba(255, 255, 255, .15);
+  --border: rgba(255, 255, 255, .11);
+  --violet: #8b6cf6;
+  --radius: 18px;
+  --blur: blur(16px) saturate(140%);
+  --spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease: var(--spring);
+  --edge: inset 0 1px 0 rgba(255, 255, 255, .09);
+  --float: var(--edge), 0 1px 2px rgba(0, 0, 0, .35), 0 8px 18px -8px rgba(0, 0, 0, .5), 0 26px 48px -22px rgba(0, 0, 0, .75);
+  --float-hover: var(--edge), 0 2px 4px rgba(0, 0, 0, .35), 0 14px 26px -10px rgba(0, 0, 0, .55), 0 34px 60px -22px rgba(0, 0, 0, .8), 0 0 28px -14px rgba(99, 140, 255, .55);
+}
+
+/* ផ្ទៃខាងក្រោយ៖ ពន្លឺពណ៌ស្រទន់ ដើម្បីឱ្យកាតលេចចេញ */
+body { position: relative; isolation: isolate; }
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(60% 55% at 8% 4%, rgba(66, 110, 245, .30), transparent 70%),
+    radial-gradient(48% 52% at 96% 10%, rgba(139, 92, 246, .24), transparent 70%),
+    radial-gradient(55% 50% at 78% 102%, rgba(20, 184, 166, .17), transparent 70%),
+    radial-gradient(45% 45% at 18% 96%, rgba(217, 70, 160, .10), transparent 70%),
+    var(--bg);
+}
+
+/* ===== គ្រោងអណ្តែត ===== */
+.app { gap: 12px; padding: 12px; grid-template-rows: minmax(0, 1fr); }
+.workspace, .studio { gap: 12px; }
+
+.sidebar, .topbar, .center, .controls, .card {
+  background: var(--glass);
+  border: 1px solid var(--hairline);
+  border-top-color: var(--hairline-top);
+  border-radius: var(--radius);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  box-shadow: var(--float);
+}
+.center { overflow: hidden; }
+.card { transition: border-color .35s var(--spring), box-shadow .35s var(--spring), transform .45s var(--spring); }
+.controls .card:hover, .chunk:hover, .history-item:hover { transform: translateY(-2px); box-shadow: var(--float-hover); border-color: rgba(150, 180, 255, .24); }
+
+.editor { background: var(--glass-well); }
+.editor:focus-within { border-color: var(--primary); box-shadow: var(--float), 0 0 0 3px rgba(79, 142, 247, .22), 0 0 36px -10px rgba(99, 140, 255, .55); }
+.editor-toolbar { background: rgba(255, 255, 255, .035); }
+.preview { border-color: rgba(120, 160, 255, .45); }
+
+.brand-logo { background: linear-gradient(135deg, var(--primary), var(--violet)); box-shadow: var(--edge), 0 6px 18px -6px rgba(110, 120, 250, .9); }
+.field, .preview-out, .segmented, .recorder, #cloneDrop, .dict-list li { background-color: var(--glass-well); }
+.field option { background: #1d1f27; }
+.server-card { border-radius: 14px; }
+
+.drawer, .modal { background: rgba(5, 6, 10, .6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.drawer-box { background: var(--glass-strong); border: 1px solid var(--hairline); border-radius: var(--radius) 0 0 var(--radius); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--float); }
+.modal-box { background: var(--glass-strong); }
+
+/* ===== Dock អណ្តែត (បែប Dynamic Island) ===== */
+.dock {
+  margin: 0 12px 12px;
+  padding: 12px 16px 14px;
+  border: 1px solid var(--hairline); border-top-color: var(--hairline-top);
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(44, 48, 62, .88), rgba(22, 24, 32, .92));
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  box-shadow: var(--float);
+  transition: box-shadow .5s var(--spring), border-color .5s var(--spring);
+}
+.dock:has(.take.playing) { border-color: rgba(130, 165, 255, .38); box-shadow: var(--float), 0 0 38px -10px rgba(99, 130, 255, .65); }
+
+.take { position: relative; border-color: var(--hairline); border-radius: var(--radius); background: var(--glass-well); box-shadow: var(--edge), 0 8px 20px -12px rgba(0, 0, 0, .8); transition: border-color .3s var(--spring), background-color .3s var(--spring), transform .45s var(--spring), box-shadow .3s var(--spring); }
+.take:not(.empty):hover { transform: translateY(-2px); border-color: rgba(150, 180, 255, .3); }
+.take.playing { border-color: var(--primary); background: rgba(50, 70, 130, .32); }
+.take-tag { background: linear-gradient(135deg, var(--primary), var(--violet)); }
+.dl-btn { border-radius: 99px; }
+
+/* ពន្លឺជុំវិញរលកសំឡេង៖ --level (0–1) កំណត់ដោយ app.js ពេលកំពុងលេង */
+.wave { border-radius: 12px; transition: box-shadow .12s linear; }
+.take:not(.empty) .wave { box-shadow: 0 0 16px -8px rgba(110, 150, 255, .55), inset 0 0 14px -10px rgba(139, 108, 246, .8); }
+.take.playing .wave {
+  box-shadow:
+    0 0 calc(12px + var(--level, 0) * 22px) calc(-6px + var(--level, 0) * 4px) rgba(110, 150, 255, .9),
+    inset 0 0 calc(10px + var(--level, 0) * 14px) -8px rgba(167, 139, 250, .95);
+}
+
+/* ===== ប៊ូតុងរាងគ្រាប់ និងចលនាស្ព្រីង ===== */
+.segmented { border-radius: 99px; }
+.slot-btn, .lang-btn, .tab-btn { border-radius: 99px; }
+.tool-btn { border-radius: 99px; }
+.nav-item, .server-card, .chip, .btn, .dl-btn, .tool-btn, .slot-btn, .lang-btn, .tab-btn, .play-btn, .link-btn, .voice-card {
+  transition: background-color .3s var(--spring), border-color .3s var(--spring), color .2s var(--spring), box-shadow .3s var(--spring), transform .45s var(--spring);
+}
+button.nav-item:hover { transform: translateX(3px); }
+.nav-item[aria-current="page"], button.nav-item[aria-current="page"]:hover { background: linear-gradient(90deg, rgba(79, 142, 247, .28), rgba(139, 108, 246, .14)); box-shadow: var(--edge), 0 6px 16px -10px rgba(99, 140, 255, .9); }
+.server-card:hover, .voice-card:hover, .slot-btn:hover, .lang-btn:hover { transform: translateY(-1px); }
+.play-btn:not(:disabled) { background: linear-gradient(135deg, var(--primary), var(--violet)); }
+.play-btn:hover:not(:disabled) { transform: scale(1.08); box-shadow: var(--edge), 0 0 20px -4px rgba(120, 140, 255, .95); }
+
+/* ===== ប៊ូតុងបង្កើតសំឡេងភ្លឺ ===== */
+.btn-primary { position: relative; overflow: hidden; background: linear-gradient(115deg, #2f6fed, #5b6cf5 55%, #8257e6); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -2px 0 rgba(0, 0, 0, .18), 0 0 0 1px rgba(140, 160, 255, .35), 0 10px 26px -8px rgba(99, 110, 245, .95), 0 0 30px -10px rgba(139, 108, 246, .9); transition: filter .3s var(--spring), transform .45s var(--spring), box-shadow .3s var(--spring); }
+.btn-primary:hover:not(:disabled) { background: linear-gradient(115deg, #3d7bf5, #6a79ff 55%, #9165f2); transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 0 0 1px rgba(165, 185, 255, .55), 0 14px 32px -8px rgba(99, 110, 245, 1), 0 0 42px -8px rgba(139, 108, 246, 1); }
+.btn-primary:active:not(:disabled) { transform: translateY(1px) scale(.98); }
+.btn-primary:disabled:not(.loading) { filter: saturate(.45); box-shadow: var(--edge); }
+
+/* ===== Shimmer ពេលកំពុងបង្កើតសំឡេង ===== */
+@property --sweep { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.chunk { position: relative; }
+.take.generating::after, .chunk[data-status="generating"]::after {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 2px; pointer-events: none;
+  background: conic-gradient(from var(--sweep), transparent 0 50%, #4f8ef7 68%, #a78bfa 82%, #5eead4 91%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: sweep 1.8s linear infinite;
+}
+.chunk[data-status="generating"] { animation: glow-card 2s ease-in-out infinite; }
+.btn-primary.loading::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .32) 50%, transparent 70%);
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+@keyframes sweep { to { --sweep: 360deg; } }
+@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .app, .workspace, .studio { gap: 8px; }
+  .app { padding: 8px; }
+  .dock { margin: 0 8px 8px; padding: 10px; }
+}
+
+@media (max-width: 1023px) {
+  .app { padding: 8px; }
+  .workspace { gap: 8px; }
+  .studio { display: flex; flex-direction: column; gap: 8px; }
+  .controls { border: 1px solid var(--hairline); border-top-color: var(--hairline-top); }
+  .dock { margin: 0 8px 8px; padding: 12px; }
+  .sidebar { top: 8px; bottom: 8px; left: 8px; transform: translateX(calc(-100% - 16px)); background: var(--glass-strong); }
+}
+
 /* ត្រូវនៅចុងក្រោយ ដើម្បីឈ្នះលើ display ផ្សេងៗ */
 .hidden { display: none !important; }
 
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

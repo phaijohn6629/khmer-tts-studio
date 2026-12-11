@@ -694,12 +694,37 @@ function createWaveform(container, audio) {
   });
 }
 
+// ចលនា៖ ពន្លឺជុំវិញរលកសំឡេងប្រែតាមកម្រិតសំឡេង (អានពី buffer ដែលបានឌិកូដរួច មិនប៉ះការលេងសំឡេង)
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+function animateLevel(slot) {
+  if (slot.levelFrame || reducedMotion.matches) return;
+  const tick = () => {
+    const { audio, buffer, root } = slot;
+    if (audio.paused || audio.ended || !buffer) {
+      slot.levelFrame = 0;
+      root.style.removeProperty("--level");
+      return;
+    }
+    const data = buffer.getChannelData(0);
+    const start = Math.floor(audio.currentTime * buffer.sampleRate);
+    const end = Math.min(start + 1024, data.length);
+    let sum = 0;
+    for (let i = start; i < end; i += 4) sum += data[i] * data[i];
+    const rms = end > start ? Math.sqrt(sum / Math.ceil((end - start) / 4)) : 0;
+    root.style.setProperty("--level", Math.min(1, rms * 4).toFixed(2));
+    slot.levelFrame = requestAnimationFrame(tick);
+  };
+  slot.levelFrame = requestAnimationFrame(tick);
+}
+
 function updateTakeUI(slot) {
   const { audio, root } = slot;
   const playing = !audio.paused && !audio.ended;
   root.querySelector(".ic-play").classList.toggle("hidden", playing);
   root.querySelector(".ic-pause").classList.toggle("hidden", !playing);
   root.classList.toggle("playing", playing);
+  if (playing) animateLevel(slot);
   root.querySelector(".take-time").textContent =
     `${fmtTime(audio.currentTime)} / ${fmtTime(audio.duration)}`;
   generateBtn.classList.toggle(
