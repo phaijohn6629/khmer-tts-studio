@@ -11,6 +11,7 @@ serviceAccountKey.json
 # Test outputs, uploaded voices & backups
 backend/test_outputs/
 backend/uploaded_voices/
+backend/local_quota.db
 backup_before_cloning/
 
 # macOS metadata

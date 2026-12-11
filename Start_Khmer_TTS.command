@@ -5,7 +5,10 @@ PORT=8000
 URL="http://localhost:$PORT"
 
 cd "$PROJECT_DIR/backend" || { echo "រកមិនឃើញថត backend"; read -n 1 -s -r -p "ចុចគ្រាប់ចុចណាមួយ…"; exit 1; }
-source .venv/bin/activate || { echo "រកមិនឃើញ .venv"; read -n 1 -s -r -p "ចុចគ្រាប់ចុចណាមួយ…"; exit 1; }
+# ហៅ Python ក្នុង .venv ដោយផ្ទាល់ (មិនប្រើ activate ឬ script uvicorn ដែលចងជាប់ផ្លូវថតចាស់)
+PYTHON="$PWD/.venv/bin/python"
+[ -x "$PYTHON" ] || { echo "រកមិនឃើញ .venv"; read -n 1 -s -r -p "ចុចគ្រាប់ចុចណាមួយ…"; exit 1; }
+export PATH="$PWD/.venv/bin:$PATH"
 
 # បើ Server កំពុងដំណើរការរួចហើយ គ្រាន់តែបើក Browser
 if lsof -iTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1; then
@@ -21,4 +24,4 @@ fi
   done ) &
 
 echo "កំពុងចាប់ផ្តើម Khmer TTS Studio លើ $URL (ចុច Ctrl+C ដើម្បីបិទ)"
-exec uvicorn main:app --port $PORT
+exec "$PYTHON" -m uvicorn main:app --host 127.0.0.1 --port $PORT
