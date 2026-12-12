@@ -48,39 +48,39 @@ def edit_film(proj, old, new):
 def test_builds_skeleton_and_contiguous_clips(tmp_path):
     _, proj, _ = built(tmp_path)
     doc = (proj / "film.html").read_text(encoding="utf-8")
-    assert doc.startswith("<!DOCTYPE html>") and 'id="khmer-tts-narration"' in doc
-    starts = [int(x) for x in re.findall(r'data-start-ms="(\d+)"', doc)]
-    durs = [int(x) for x in re.findall(r'data-duration-ms="(\d+)"', doc)]
-    assert durs == DURS and starts == [0, 1234, 3235, 4234]
-    assert 'data-total-ms="%d"' % sum(DURS) in doc
-    assert doc.count('class="shot"') == 4 and 'data-status="placeholder"' in doc
-    assert 'src="audio/subtitles.srt"' in doc
-    assert "&lt;b&gt;" in doc and "&quot;1&quot;" in doc  # caption escaped
+    assert doc.startswith("<!doctype html>") and 'name="viewport"' in doc
+    assert doc.count("<section>") == 1  # one track
+    ats = re.findall(r'at="([\d.]+)"', doc)
+    srcs = re.findall(r'src="([^"]+)"', doc)
+    assert ats == ["0.000", "1.234", "3.235", "4.234"]
+    assert srcs == [
+        "assets/khmer-tts/01.mp3#t=0,1.234", "assets/khmer-tts/02.mp3#t=0,2.001",
+        "assets/khmer-tts/03.mp3#t=0,0.999", "assets/khmer-tts/04.mp3#t=0,3.500",
+    ]
+    assert 'id="khmer-tts-01"' in doc and 'id="khmer-tts-04"' in doc
 
 
-def test_assets_copied(tmp_path):
+def test_assets_and_vtt_written(tmp_path):
     _, proj, _ = built(tmp_path)
-    for n in ("01.mp3", "02.mp3", "03.mp3", "04.mp3", "subtitles.srt"):
-        assert (proj / "audio" / n).is_file()
+    for i in range(1, 5):
+        assert (proj / "assets" / "khmer-tts" / f"{i:02d}.mp3").is_file()
+    vtt = (proj / "assets" / "khmer-tts" / "01.vtt").read_text(encoding="utf-8")
+    assert vtt.startswith("WEBVTT\n\n00:00:00.000 --> 00:00:01.234\n")
+    assert "&lt;b&gt;" in vtt  # text escaped
 
 
-def test_no_subtitles_ok(tmp_path):
-    pack = make_pack(tmp_path, srt=False)
-    proj = tmp_path / "p"
-    assert bof.main([str(pack), str(proj)]) == 0
-    assert "subtitles.srt" not in (proj / "film.html").read_text(encoding="utf-8")
-
-
-def test_existing_film_preserved_and_rerun_replaces_section(tmp_path):
+def test_existing_film_preserved_and_rerun_replaces_track(tmp_path):
     pack = make_pack(tmp_path)
     proj = tmp_path / "p"
     proj.mkdir()
-    (proj / "film.html").write_text('<html><body><main id="film"><h1>Mine</h1></main></body></html>')
+    (proj / "film.html").write_text(
+        '<!doctype html><html><body>\n<section>\n<img src="assets/a.png#t=0,3">\n</section>\n</body></html>'
+    )
     assert bof.main([str(pack), str(proj)]) == 0
     assert bof.main([str(pack), str(proj)]) == 0
     doc = (proj / "film.html").read_text(encoding="utf-8")
-    assert "<h1>Mine</h1>" in doc and doc.count('id="khmer-tts-narration"') == 1
-    assert doc.count("<audio") == 4
+    assert 'src="assets/a.png#t=0,3"' in doc
+    assert doc.count("<section>") == 2 and doc.count("<audio") == 4
 
 
 def test_verify_returns_total(tmp_path):
@@ -90,50 +90,63 @@ def test_verify_returns_total(tmp_path):
 
 def test_verify_detects_gap(tmp_path):
     _, proj, chunks = built(tmp_path)
-    edit_film(proj, 'data-start="3.235"', 'data-start="3.245"')
+    edit_film(proj, 'at="3.235"', 'at="3.245"')
     with pytest.raises(bof.VerifyError, match="gap"):
         bof.verify_film(proj, chunks)
 
 
 def test_verify_detects_overlap(tmp_path):
     _, proj, chunks = built(tmp_path)
-    edit_film(proj, 'data-start="1.234"', 'data-start="1.224"')
+    edit_film(proj, 'at="1.234"', 'at="1.224"')
     with pytest.raises(bof.VerifyError, match="overlap"):
         bof.verify_film(proj, chunks)
 
 
 def test_verify_detects_total_mismatch(tmp_path):
     _, proj, chunks = built(tmp_path)
-    edit_film(proj, 'data-duration="3.500"', 'data-duration="3.505"')
+    edit_film(proj, "04.mp3#t=0,3.500", "04.mp3#t=0,3.505")
     with pytest.raises(bof.VerifyError, match="manifest sums"):
         bof.verify_film(proj, chunks)
 
 
 def test_verify_allows_sub_ms_rounding(tmp_path):
     _, proj, chunks = built(tmp_path)
-    edit_film(proj, 'data-duration="3.500"', 'data-duration="3.5009"')
+    edit_film(proj, "04.mp3#t=0,3.500", "04.mp3#t=0,3.5009")
     assert bof.verify_film(proj, chunks) == pytest.approx(sum(DURS), abs=1)
+
+
+def test_verify_speed_changes_length(tmp_path):
+    _, proj, chunks = built(tmp_path)
+    edit_film(proj, 'at="4.234"', 'at="4.234" speed="2"')
+    with pytest.raises(bof.VerifyError, match="manifest sums"):
+        bof.verify_film(proj, chunks)
+
+
+def test_verify_requires_out_point(tmp_path):
+    _, proj, chunks = built(tmp_path)
+    edit_film(proj, "04.mp3#t=0,3.500", "04.mp3")
+    with pytest.raises(bof.VerifyError, match="#t=in,out"):
+        bof.verify_film(proj, chunks)
 
 
 def test_verify_detects_clip_count_mismatch(tmp_path):
     _, proj, chunks = built(tmp_path)
-    edit_film(proj, '<audio src="audio/04.mp3"', '<span src="audio/04.mp3"')
-    edit_film(proj, 'data-duration-ms="3500"></audio>', 'data-duration-ms="3500"></span>')
+    edit_film(proj, '<audio id="khmer-tts-04"', '<audio id="other-04"')
     with pytest.raises(bof.VerifyError, match="clip count"):
         bof.verify_film(proj, chunks)
 
 
 def test_verify_detects_deleted_audio(tmp_path):
     _, proj, chunks = built(tmp_path)
-    (proj / "audio" / "02.mp3").unlink()
+    (proj / "assets" / "khmer-tts" / "02.mp3").unlink()
     with pytest.raises(bof.VerifyError, match="audio file missing"):
         bof.verify_film(proj, chunks)
 
 
-def test_verify_missing_section_or_film(tmp_path):
+def test_verify_missing_clips_or_film(tmp_path):
     _, proj, chunks = built(tmp_path)
     (proj / "film.html").write_text("<html></html>")
-    with pytest.raises(bof.VerifyError, match="not found"):
+    with pytest.raises(bof.VerifyError, match="no <audio"):
         bof.verify_film(proj, chunks)
     (proj / "film.html").unlink()
     with pytest.raises(bof.VerifyError, match="film.html"):
@@ -161,7 +174,8 @@ def test_no_float_drift_many_chunks(tmp_path):
     pack = make_pack(tmp_path, durs=[333] * 300)
     proj = tmp_path / "p"
     assert bof.main([str(pack), str(proj)]) == 0
-    assert 'data-total-ms="99900"' in (proj / "film.html").read_text(encoding="utf-8")
+    doc = (proj / "film.html").read_text(encoding="utf-8")
+    assert 'id="khmer-tts-300" src="assets/khmer-tts/300.mp3#t=0,0.333" at="99.567"' in doc
 
 
 def test_cli_exit_codes(tmp_path):

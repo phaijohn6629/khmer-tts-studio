@@ -1,14 +1,19 @@
-#!/usr/bin/env python3
 """Build the Khmer TTS narration track inside an OpenFilm project (film.html).
 
 Usage: build_openfilm_timeline.py <render_pack_dir> <openfilm_project_dir>
 
-- Copies chunks/NN.mp3 and subtitles.srt into <project>/audio/.
-- Creates a starter film.html if the project has none.
-- Writes/replaces <section id="khmer-tts-narration"> with back-to-back <audio>
-  clips (start/duration from cumulative integer ms of `file_duration_ms`, so no
-  float drift), a placeholder shot per chunk and caption metadata.
-- Step 4: re-reads film.html and checks every <audio> file exists, the clip count
+Follows OpenFilm's film.html schema (skill `openfilm/film`): each <section> is a
+track of non-overlapping clips; an <audio> clip is `src="file#t=in,out"` placed
+at `at` seconds; media lives in assets/; a sound's words are a .vtt beside it.
+
+- Copies chunks/NN.mp3 to <project>/assets/khmer-tts/NN.mp3 and writes a
+  NN.vtt beside each (one cue with the chunk text; Studio builds the caption
+  track from it).
+- Creates a starter film.html if missing. Writes/replaces ONE track (<section>)
+  whose clips have ids `khmer-tts-NN`; every other track is left untouched.
+- Clips are back-to-back: `at` and `#t=0,dur` come from cumulative integer ms of
+  `file_duration_ms` (no float drift).
+- Step 4: re-reads film.html and checks every <audio> file exists, clip count
   matches manifest.json, clips are contiguous, and total length = sum of
   `file_duration_ms` (±1 ms).
 
@@ -24,20 +29,17 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 TOLERANCE_MS = 1
-SECTION_ID = "khmer-tts-narration"
-SECTION_RE = re.compile(
-    r'[ \t]*<section\b[^>]*\bid="%s"[^>]*>.*?</section>[ \t]*\n?' % SECTION_ID, re.DOTALL
-)
+ID_PREFIX = "khmer-tts-"
+ASSET_DIR = "assets/khmer-tts"
+SECTION_RE = re.compile(r"[ \t]*<section\b[^>]*>.*?</section>[ \t]*\n?", re.DOTALL)
 
-SKELETON = """<!DOCTYPE html>
-<html lang="km">
+SKELETON = """<!doctype html>
+<html>
 <head>
-  <meta charset="utf-8">
-  <title>Khmer Lesson</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, height=1080">
 </head>
 <body>
-  <main id="film">
-  </main>
 </body>
 </html>
 """
@@ -75,39 +77,45 @@ def _sec(ms: int) -> str:
     return f"{ms // 1000}.{ms % 1000:03d}"
 
 
-def build_section(chunks: list, has_srt: bool) -> str:
-    """The narration <section>. Positions come from cumulative integer ms."""
-    audio, shots = [], []
+def _vtt_time(ms: int) -> str:
+    return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d}.{ms % 1000:03d}"
+
+
+def _clip_id(i: int) -> str:
+    return f"{ID_PREFIX}{i:02d}"
+
+
+def _stem(c: dict) -> str:
+    return Path(c["file"]).stem
+
+
+def build_section(chunks: list) -> str:
+    """The narration track. Positions come from cumulative integer ms."""
+    clips = []
     cursor = 0
     for i, c in enumerate(chunks, 1):
         dur = int(round(c["file_duration_ms"]))
-        name = Path(c["file"]).name
-        audio.append(
-            f'    <audio src="audio/{html.escape(name, quote=True)}" data-chunk="{i}" '
-            f'data-start="{_sec(cursor)}" data-duration="{_sec(dur)}" '
-            f'data-start-ms="{cursor}" data-duration-ms="{dur}"></audio>'
-        )
-        text = html.escape(str(c.get("text", "")), quote=True)
-        shots.append(
-            f'    <div class="shot" data-chunk="{i}" data-status="placeholder" '
-            f'data-start="{_sec(cursor)}" data-duration="{_sec(dur)}" data-caption="{text}"></div>'
-        )
+        src = html.escape(f"{ASSET_DIR}/{Path(c['file']).name}#t=0,{_sec(dur)}", quote=True)
+        clips.append(f'  <audio id="{_clip_id(i)}" src="{src}" at="{_sec(cursor)}"></audio>')
         cursor += dur
-    srt = '\n    <track kind="captions" srclang="km" src="audio/subtitles.srt">' if has_srt else ""
-    return (
-        f'  <section id="{SECTION_ID}" data-clip-count="{len(chunks)}" data-total-ms="{cursor}" '
-        f'data-total-duration="{_sec(cursor)}">\n'
-        + "\n".join(audio) + "\n" + "\n".join(shots) + srt + "\n  </section>\n"
-    )
+    return "<section>\n" + "\n".join(clips) + "\n</section>\n"
+
+
+def _is_ours(section_html: str) -> bool:
+    return re.search(r'<audio\b[^>]*\bid="%s' % ID_PREFIX, section_html) is not None
 
 
 def write_film(project_dir: Path, section: str) -> Path:
+    """Replace our track (found by its clip ids) or append it as the last track."""
     film = project_dir / "film.html"
     doc = film.read_text(encoding="utf-8") if film.is_file() else SKELETON
-    if SECTION_RE.search(doc):
-        doc = SECTION_RE.sub(lambda _m: section, doc, count=1)
-    elif "</main>" in doc:
-        doc = doc.replace("</main>", section + "  </main>", 1)
+    ours = [m for m in SECTION_RE.finditer(doc) if _is_ours(m.group(0))]
+    if ours:
+        first = ours[0]
+        # drop any extra copies, then swap the first one
+        for m in reversed(ours[1:]):
+            doc = doc[: m.start()] + doc[m.end():]
+        doc = doc[: first.start()] + section + doc[first.end():]
     elif "</body>" in doc:
         doc = doc.replace("</body>", section + "</body>", 1)
     else:
@@ -116,38 +124,45 @@ def write_film(project_dir: Path, section: str) -> Path:
     return film
 
 
-def copy_assets(pack_dir: Path, project_dir: Path, chunks: list) -> bool:
-    """Copy chunk MP3s + subtitles into <project>/audio/. Missing files are left for Step 4 to report."""
-    audio = project_dir / "audio"
-    audio.mkdir(parents=True, exist_ok=True)
+def copy_assets(pack_dir: Path, project_dir: Path, chunks: list) -> None:
+    """Copy chunk MP3s and write a .vtt beside each. Missing MP3s are left for Step 4 to report."""
+    out = project_dir / ASSET_DIR
+    out.mkdir(parents=True, exist_ok=True)
     for c in chunks:
         src = pack_dir / c["file"]
         if src.is_file():
-            shutil.copyfile(src, audio / Path(c["file"]).name)
-    srt = pack_dir / "subtitles.srt"
-    if srt.is_file():
-        shutil.copyfile(srt, audio / "subtitles.srt")
-        return True
-    return False
+            shutil.copyfile(src, out / Path(c["file"]).name)
+        text = str(c.get("text", "")).strip()
+        if text:
+            dur = int(round(c["file_duration_ms"]))
+            text = html.escape(text, quote=False).replace("-->", "--&gt;")
+            cue = f"WEBVTT\n\n00:00:00.000 --> {_vtt_time(dur)}\n{text}\n"
+            (out / f"{_stem(c)}.vtt").write_text(cue, encoding="utf-8")
 
 
 class _NarrationParser(HTMLParser):
+    """Collects <audio> clips whose id starts with khmer-tts- (our track)."""
+
     def __init__(self):
         super().__init__()
-        self.in_section = False
-        self.found = False
         self.clips = []
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
-        if tag == "section" and a.get("id") == SECTION_ID:
-            self.in_section = self.found = True
-        elif tag == "audio" and self.in_section:
+        if tag == "audio" and (a.get("id") or "").startswith(ID_PREFIX):
             self.clips.append(a)
 
-    def handle_endtag(self, tag):
-        if tag == "section":
-            self.in_section = False
+
+def _clip_times(a: dict):
+    """(start_ms, length_ms, file) from `at`, `src#t=in,out` and `speed`."""
+    src = a.get("src") or ""
+    path, _, frag = src.partition("#")
+    m = re.search(r"(?:^|&)t=([\d.]+)(?:,([\d.]+))?", frag)
+    if not path or not m or m.group(2) is None:
+        raise VerifyError(f"{a.get('id')}: src needs #t=in,out")
+    speed = float(a.get("speed") or 1)
+    length = (float(m.group(2)) - float(m.group(1))) * 1000 / speed
+    return float(a.get("at") or 0) * 1000, length, path
 
 
 def verify_film(project_dir: Path, chunks: list) -> int:
@@ -157,24 +172,24 @@ def verify_film(project_dir: Path, chunks: list) -> int:
         raise VerifyError(f"film.html not found in {project_dir}")
     p = _NarrationParser()
     p.feed(film.read_text(encoding="utf-8"))
-    if not p.found:
-        raise VerifyError(f'<section id="{SECTION_ID}"> not found in film.html')
+    if not p.clips:
+        raise VerifyError(f"no <audio id=\"{ID_PREFIX}NN\"> clips found in film.html")
     if len(p.clips) != len(chunks):
         raise VerifyError(f"clip count {len(p.clips)} != manifest chunk count {len(chunks)}")
     try:
-        parsed = [(float(a["data-start"]) * 1000, float(a["data-duration"]) * 1000, a.get("src", "")) for a in p.clips]
-    except (KeyError, ValueError):
-        raise VerifyError("audio clip with missing/invalid data-start or data-duration")
+        parsed = [_clip_times(a) for a in p.clips]
+    except ValueError:
+        raise VerifyError("audio clip with invalid at / #t= / speed")
     parsed.sort(key=lambda t: t[0])
     expected_ms = sum(int(round(c["file_duration_ms"])) for c in chunks)
     cursor = 0.0
-    for start, dur, src in parsed:
-        if not src or not (project_dir / src).is_file():
-            raise VerifyError(f"audio file missing: {src or '(no src)'}")
+    for start, length, path in parsed:
+        if not (project_dir / path).is_file():
+            raise VerifyError(f"audio file missing: {path}")
         if abs(start - cursor) > TOLERANCE_MS:
             kind = "gap" if start > cursor else "overlap"
-            raise VerifyError(f"{kind} before {src}: at {start:.1f} ms, expected {cursor:.1f} ms")
-        cursor = start + dur
+            raise VerifyError(f"{kind} before {path}: at {start:.1f} ms, expected {cursor:.1f} ms")
+        cursor = start + length
     if abs(cursor - expected_ms) > TOLERANCE_MS:
         raise VerifyError(f"timeline is {cursor:.1f} ms but manifest sums to {expected_ms} ms")
     return round(cursor)
@@ -192,8 +207,8 @@ def main(argv=None) -> int:
         if args.project_dir.exists() and not args.project_dir.is_dir():
             raise PackError(f"not a directory: {args.project_dir}")
         args.project_dir.mkdir(parents=True, exist_ok=True)
-        has_srt = copy_assets(args.pack_dir, args.project_dir, chunks)
-        write_film(args.project_dir, build_section(chunks, has_srt))
+        copy_assets(args.pack_dir, args.project_dir, chunks)
+        write_film(args.project_dir, build_section(chunks))
         total = verify_film(args.project_dir, chunks)
     except PackError as e:
         print(f"error: {e}", file=sys.stderr)

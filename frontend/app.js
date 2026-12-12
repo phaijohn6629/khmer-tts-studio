@@ -1374,9 +1374,9 @@ The ZIP contains:
 ## Build an OpenFilm timeline (film.html)
 
 1. Extract the pack, then run: \`python3 scripts/build_openfilm_timeline.py pack <openfilm_project_dir>\`
-2. It copies \`chunks/NN.mp3\` + \`subtitles.srt\` into \`<project>/audio/\`, creates a starter \`film.html\` if missing, and writes \`<section id="khmer-tts-narration">\`: one \`<audio>\` per chunk placed back-to-back (exact \`file_duration_ms\`, zero gap/overlap), a placeholder shot per chunk, and a captions track.
+2. It copies \`chunks/NN.mp3\` to \`<project>/assets/khmer-tts/\` with a \`NN.vtt\` caption beside each, creates a starter \`film.html\` if missing, and adds one \`<section>\` track of \`<audio id="khmer-tts-NN" src="assets/khmer-tts/NN.mp3#t=0,dur" at="start">\` clips back-to-back (exact \`file_duration_ms\`, zero gap/overlap). Other tracks are never touched.
 3. Step 4 verifies automatically: every audio file exists, clip count = manifest, contiguous, total = sum of \`file_duration_ms\` ±1 ms. Exit 0 ok, 1 verification failed, 2 bad input.
-4. Replace the placeholder shots with visuals using their \`data-start\` / \`data-duration\`; re-render only the chunks whose text changed (identical requests are served from cache instantly), then re-run the script.
+4. Put visuals on tracks above the narration (earlier \`<section>\`s) using each clip's \`at\` and \`#t=0,length\`; re-render only the chunks whose text changed (identical requests are served from cache instantly), then re-run the script.
 
 ## Other endpoints
 
