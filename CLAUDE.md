@@ -70,3 +70,7 @@ uvicorn main:app --reload --port 8000
 
 - Frontend: `python3 -m http.server 5500 -d frontend` from the project root. To test against the local backend, point `API_URL` in `app.js` to `http://127.0.0.1:8000/api/tts`, and restore the Render URL before committing.
 - For lexicon or regex changes, check the normalized text for the new case and for existing math, decimals, units, and grade ranges.
+
+## 6. Video Assembly
+
+Automated OpenShot / OpenFilm voiceover workflow (render-pack → `.osp` timeline + verification): see [`VIDEO_ASSEMBLY.md`](VIDEO_ASSEMBLY.md). Script: `scripts/build_openshot_timeline.py`; tests: `backend/test_build_openshot_timeline.py`.
