@@ -6,7 +6,7 @@
 - **Local Export Directory:** `~/Movies/KhmerTTS_Exports/`
 
 ## 2. Automated Voiceover & Timeline Assembly Workflow
-When creating or updating a Khmer lesson/story video in OpenShot (`.osp`) or OpenFilm:
+When creating or updating a Khmer lesson/story video in OpenFilm (`film.html`):
 1. **Format Script:** Preserve math formulas inside `$...$` or `$$...$$`, add `[pause: 0.8s]` for natural breathing gaps, and use `[Speaker]:` tags for multi-speaker dialogues.
 2. **Generate Render Pack:**
    - Call `POST http://127.0.0.1:8000/api/v1/render-pack` with `Authorization: Bearer $KHMER_TTS_API_KEY` (include `"sync_to_local": true` and optional `"speaker_voices": {...}`).
@@ -14,16 +14,17 @@ When creating or updating a Khmer lesson/story video in OpenShot (`.osp`) or Ope
    - `sync_to_local` only works on the desktop with `ADMIN_MODE`; otherwise download and extract the zip yourself.
 3. **Sync Timeline (`manifest.json`):**
    - Read exact `file_duration_ms` for each chunk from `manifest.json`. (`start_ms`/`end_ms` are positions inside `full_voiceover.mp3` and `subtitles.srt`, not for placing the individual chunk files.)
-   - Place every MP3 chunk sequentially onto the OpenShot / OpenFilm narration track with zero overlap and zero drift, match visual slides/overlays to each chunk's duration, and attach `subtitles.srt`.
-   - For OpenShot, automate this with the script below.
+   - Place every MP3 chunk sequentially onto the OpenFilm narration track (`<section id="khmer-tts-narration">` in `film.html`) with zero overlap and zero drift, match visual slides/overlays to each chunk's duration, and attach `subtitles.srt`.
+   - Automate this with the script below.
 4. **Verify:** Confirm all audio clip file paths exist and total timeline length matches `manifest.json`.
 
-## 3. Build the OpenShot project
+## 3. Build the OpenFilm narration track
 
 ```bash
-python3 scripts/build_openshot_timeline.py <render_pack_dir> <output.osp>
+python3 scripts/build_openfilm_timeline.py <render_pack_dir> <openfilm_project_dir>
 ```
 
-- Reads `manifest.json`, places `chunks/NN.mp3` back-to-back on one narration layer using exact `file_duration_ms`, and writes the `.osp`.
-- Step 4 check runs on the written file: every clip file exists, clips are contiguous (no gap/overlap), and total timeline length equals the sum of `file_duration_ms` within 1 ms. Any mismatch → message on stderr and exit code 1.
+- Copies `chunks/NN.mp3` and `subtitles.srt` into `<project>/audio/`; creates a starter `film.html` if the project has none (an existing `film.html` is kept, only the narration section is replaced, so re-running is safe).
+- Writes `<section id="khmer-tts-narration">`: one `<audio>` per chunk with `data-start` / `data-duration` (seconds) and `data-start-ms` / `data-duration-ms`, placed back-to-back from cumulative integer ms of `file_duration_ms` (no float drift), plus a placeholder `.shot` per chunk (`data-caption` = chunk text) and a captions `<track>` for `audio/subtitles.srt`. Replace the placeholder shots with your visuals, keeping their timings.
+- Step 4 check re-reads `film.html`: every `<audio>` file exists, clip count equals `manifest.json`, clips are contiguous (no gap/overlap), and total length equals the sum of `file_duration_ms` within 1 ms. Any mismatch → message on stderr and exit code 1.
 - Exit codes: `0` ok, `1` verification failed, `2` bad input (missing/invalid pack).

@@ -73,4 +73,4 @@ uvicorn main:app --reload --port 8000
 
 ## 6. Video Assembly
 
-Automated OpenShot / OpenFilm voiceover workflow (render-pack → `.osp` timeline + verification): see [`VIDEO_ASSEMBLY.md`](VIDEO_ASSEMBLY.md). Script: `scripts/build_openshot_timeline.py`; tests: `backend/test_build_openshot_timeline.py`.
+Automated OpenFilm voiceover workflow (render-pack → `film.html` narration track + verification): see [`VIDEO_ASSEMBLY.md`](VIDEO_ASSEMBLY.md). Script: `scripts/build_openfilm_timeline.py`; tests: `backend/test_build_openfilm_timeline.py`.

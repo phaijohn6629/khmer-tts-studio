@@ -332,7 +332,7 @@ def build_srt(texts: List[str], timings: List[Tuple[int, int]]) -> str:
     return "\n".join(blocks)
 
 
-# ===== Render Pack (.zip) — សម្រាប់ OpenShot / OpenFilm និង AI Agent =====
+# ===== Render Pack (.zip) — សម្រាប់ OpenFilm និង AI Agent =====
 async def build_render_pack(
     clips: List[bytes], texts: List[str], meta: Optional[Dict[str, Any]] = None,
     bgm: Optional[bytes] = None, bgm_volume_pct: float = BGM_DEFAULT_VOLUME_PCT, loudnorm: bool = False,

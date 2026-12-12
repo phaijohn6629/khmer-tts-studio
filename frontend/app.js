@@ -128,7 +128,7 @@ const I18N = {
   shortGen: ["បង្កើត", "generate"],
   shortSplit: ["កាត់រហ័ស", "fast split"],
   localSync: ["Sync to Local Folder", "Sync to Local Folder"],
-  localSyncHint: ["ពេលទាញយក .zip ក៏សរសេរចូលថតនេះដែរ (កញ្ចប់ + ថតបកចេញ ដែលមាន manifest.json) សម្រាប់ OpenShot / OpenFilm។ ថតត្រូវនៅក្នុង Home។", "When you download a .zip it is also written to this folder (the pack + an extracted folder with manifest.json) for OpenShot / OpenFilm. The folder must be inside your home."],
+  localSyncHint: ["ពេលទាញយក .zip ក៏សរសេរចូលថតនេះដែរ (កញ្ចប់ + ថតបកចេញ ដែលមាន manifest.json) សម្រាប់ OpenFilm។ ថតត្រូវនៅក្នុង Home។", "When you download a .zip it is also written to this folder (the pack + an extracted folder with manifest.json) for OpenFilm. The folder must be inside your home."],
   localSyncOn: ["បើក Sync to Local Folder", "Enable Sync to Local Folder"],
   savedTo: ["បានរក្សាទុកក្នុង {path}", "Saved to {path}"],
   playAllDone: ["ស្តាប់ចប់ទាំងអស់។", "Finished playing all chunks."],
@@ -226,7 +226,7 @@ const I18N = {
   savedToday: ["សន្សំបានពី Cache", "Saved by cache"],
   dailyCap: ["ពិដានចំណាយប្រចាំថ្ងៃ (USD, 0 = គ្មាន)", "Daily hard spending cap (USD, 0 = none)"],
   apiTitle: ["AI Agent & Developer API", "AI Agent & Developer API"],
-  apiHint: ["បង្កើត Key ផ្ទាល់ខ្លួនសម្រាប់ Claude Code, ChatGPT Codex/Actions, Cursor ឬ OpenShot/OpenFilm។ ការប្រើប្រាស់ត្រូវកាត់ពីកូតារបស់អ្នក។", "Create your own key for Claude Code, ChatGPT Codex/Actions, Cursor or OpenShot/OpenFilm. Usage counts against your quota."],
+  apiHint: ["បង្កើត Key ផ្ទាល់ខ្លួនសម្រាប់ Claude Code, ChatGPT Codex/Actions, Cursor ឬ OpenFilm។ ការប្រើប្រាស់ត្រូវកាត់ពីកូតារបស់អ្នក។", "Create your own key for Claude Code, ChatGPT Codex/Actions, Cursor or OpenFilm. Usage counts against your quota."],
   apiNeedLogin: ["សូមចូលប្រើជាមួយ Google ដើម្បីបង្កើត API Key។", "Sign in with Google to create an API key."],
   apiKeyName: ["ឈ្មោះ Key (ឧ. Claude Code)", "Key name (e.g. Claude Code)"],
   apiCreate: ["បង្កើត Key", "Create key"],
@@ -1371,12 +1371,12 @@ The ZIP contains:
 - \`subtitles.srt\` — timed to full_voiceover.mp3
 - \`manifest.json\` — per chunk: \`file\`, \`text\`, \`file_duration_ms\` (exact clip length), \`start_ms\`/\`end_ms\` (position in full_voiceover.mp3)
 
-## Build an OpenShot / OpenFilm timeline
+## Build an OpenFilm timeline (film.html)
 
-1. Read \`pack/manifest.json\`.
-2. Add \`pack/full_voiceover.mp3\` on the audio track at 0 ms for a single clip, or place each \`chunks/NN.mp3\` on the track at \`start_ms\` with length \`file_duration_ms\` to sync visuals per chunk.
-3. Import \`pack/subtitles.srt\` as captions.
-4. Cut a visual scene for each chunk using \`duration_ms\`; re-render only the chunks whose text changed (identical requests are served from cache instantly).
+1. Extract the pack, then run: \`python3 scripts/build_openfilm_timeline.py pack <openfilm_project_dir>\`
+2. It copies \`chunks/NN.mp3\` + \`subtitles.srt\` into \`<project>/audio/\`, creates a starter \`film.html\` if missing, and writes \`<section id="khmer-tts-narration">\`: one \`<audio>\` per chunk placed back-to-back (exact \`file_duration_ms\`, zero gap/overlap), a placeholder shot per chunk, and a captions track.
+3. Step 4 verifies automatically: every audio file exists, clip count = manifest, contiguous, total = sum of \`file_duration_ms\` ±1 ms. Exit 0 ok, 1 verification failed, 2 bad input.
+4. Replace the placeholder shots with visuals using their \`data-start\` / \`data-duration\`; re-render only the chunks whose text changed (identical requests are served from cache instantly), then re-run the script.
 
 ## Other endpoints
 

@@ -1,5 +1,5 @@
 """
-Sync to Local Folder — សរសេរ render-pack/.zip ចូលថាសផ្ទាល់ (OpenShot / OpenFilm automation)។
+Sync to Local Folder — សរសេរ render-pack/.zip ចូលថាសផ្ទាល់ (OpenFilm automation)។
 អនុញ្ញាតតែពេល ADMIN_MODE=1 លើម៉ាស៊ីនផ្ទាល់ (is_local) ហើយថតត្រូវនៅក្នុង Home របស់អ្នកប្រើប៉ុណ្ណោះ។
 """
 import io

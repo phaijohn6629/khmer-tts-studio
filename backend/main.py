@@ -49,7 +49,7 @@ app = FastAPI(
         "(create a key in the web app: Settings → AI Agent & Developer API). "
         "Typical agent flow: `POST /api/v1/render-pack` with a `script` (or `chunks`) → download a .zip "
         "containing `chunks/NN.mp3`, `full_voiceover.mp3`, `subtitles.srt` and `manifest.json` "
-        "(exact per-chunk millisecond durations) for OpenShot / OpenFilm timelines. "
+        "(exact per-chunk millisecond durations) for OpenFilm timelines. "
         "Usage is limited by rolling 5-hour and weekly character quotas; check `GET /api/v1/usage`."
     ),
     servers=[{"url": PUBLIC_API_URL}],
@@ -612,7 +612,7 @@ ZIP_RESPONSE = {
 async def render_pack(req: BatchRequest, request: Request, identity: Identity = Depends(current_identity)):
     """Render `script` (or `chunks`) to Khmer speech and return a .zip with `chunks/01.mp3`…,
     `full_voiceover.mp3`, `subtitles.srt` and `manifest.json`. In the manifest, each chunk has
-    `file_duration_ms` (exact length of its MP3, for placing clips on an OpenShot/OpenFilm track),
+    `file_duration_ms` (exact length of its MP3, for placing clips on an OpenFilm track),
     and `start_ms`/`end_ms` (position inside `full_voiceover.mp3` / the .srt).
     Dialogue: tag lines `[គ្រូ]: …` and pass `speaker_voices` to give each speaker its own voice; every manifest chunk then has a `speaker`."""
     api_keys.require_scope(identity, "render")
