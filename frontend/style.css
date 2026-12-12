@@ -580,3 +580,28 @@ button.nav-item:hover { transform: translateX(3px); }
 .speaker-item strong { overflow-wrap: anywhere; }
 .switch-row .sub { margin-left: 4px; }
 input[type="file"].field { padding: 6px 10px; font-size: 12.5px; }
+
+/* ===== Step 1.7: Play All highlight · Projects · Command palette ===== */
+.chunk.chunk-playing { border-color: var(--primary); box-shadow: var(--float), 0 0 0 1px var(--primary), 0 0 32px -10px rgba(99, 140, 255, .7); }
+.chunk.chunk-playing .chunk-num { background: var(--primary); color: #fff; }
+.chunk-regen { white-space: nowrap; }
+
+.project-form { display: flex; gap: 8px; }
+.project-form .field { flex: 1; min-width: 0; }
+.project-list { display: flex; flex-direction: column; gap: 8px; list-style: none; margin: 8px 0 0; padding: 0; }
+.project-item { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--glass-well); }
+.project-item[data-current="true"] { border-color: var(--primary); }
+.project-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.project-name { overflow-wrap: anywhere; }
+.project-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.project-actions .btn { padding: 5px 12px; }
+.project-info + .project-actions input.field, .project-info input.field { width: 100%; }
+
+.modal.palette { align-items: flex-start; padding-top: 12vh; }
+.palette-box { max-width: 560px; display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.palette-list { list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.palette-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 10px; cursor: pointer; color: var(--text); }
+.palette-item[aria-selected="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px rgba(138, 180, 248, .35); }
+.palette-empty { padding: 10px 12px; }
+.palette-foot { margin: 0; line-height: 2; }
+kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid var(--hairline); border-bottom-width: 2px; border-radius: 6px; background: var(--glass-well); font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; color: var(--text-muted); }

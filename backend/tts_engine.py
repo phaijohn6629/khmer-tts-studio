@@ -183,10 +183,10 @@ def is_cached(text: str, engine: str = DEFAULT_ENGINE, voice_key: str = "female"
 
 
 async def synthesize_cached(text: str, engine: str = DEFAULT_ENGINE, voice_key: str = "female",
-                            rate: str = "-5%", **kwargs) -> Tuple[bytes, bool]:
+                            rate: str = "-5%", refresh: bool = False, **kwargs) -> Tuple[bytes, bool]:
     """ដូច synthesize_khmer_speech ប៉ុន្តែត្រឡប់ (សំឡេង, មកពី cache?) — cache hit គ្មានការហៅ upstream"""
     key = _key_for(text, engine, voice_key, rate, kwargs)
-    hit = cache_get(key)
+    hit = None if refresh else cache_get(key)  # refresh = Re-take: រំលង cache
     if hit is not None:
         return hit, True
     audio = await synthesize_khmer_speech(text=text, engine=engine, voice_key=voice_key, rate=rate, **kwargs)
@@ -336,6 +336,7 @@ def build_srt(texts: List[str], timings: List[Tuple[int, int]]) -> str:
 async def build_render_pack(
     clips: List[bytes], texts: List[str], meta: Optional[Dict[str, Any]] = None,
     bgm: Optional[bytes] = None, bgm_volume_pct: float = BGM_DEFAULT_VOLUME_PCT, loudnorm: bool = False,
+    speakers: Optional[List[Optional[str]]] = None,
 ) -> bytes:
     """
     កញ្ចប់ .zip៖ chunks/01.mp3… + full_voiceover.mp3 + subtitles.srt + manifest.json
@@ -360,6 +361,7 @@ async def build_render_pack(
             "start_ms": start,
             "end_ms": end,
             "duration_ms": end - start,
+            **({"speaker": speakers[i]} if speakers else {}),
         })
     manifest = {
         "version": 1,

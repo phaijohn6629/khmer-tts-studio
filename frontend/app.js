@@ -96,7 +96,45 @@ const I18N = {
   "chunk.generating": ["កំពុងបង្កើត…", "Generating..."],
   "chunk.ready": ["រួចរាល់", "Ready"],
   "chunk.error": ["បរាជ័យ", "Error"],
-  regen: ["បង្កើតឡើងវិញ", "Re-generate"],
+  regen: ["បង្កើតម្តងទៀត (Re-take)", "Re-take"],
+  regenTip: ["បង្កើតតែកំណាត់នេះម្តងទៀត (រំលង Cache) — កំណាត់ផ្សេងមិនប៉ះពាល់", "Regenerate only this chunk (skips the cache) — other chunks stay untouched"],
+  playAll: ["ស្តាប់តភ្ជាប់ទាំងអស់ (Play All)", "Play All"],
+  stopPlayAll: ["ឈប់ស្តាប់ (Stop)", "Stop playback"],
+  projects: ["គម្រោងរបស់ខ្ញុំ (Projects)", "My Projects"],
+  projectsHint: ["រក្សាទុកស្គ្រីបមេរៀន អ្នកនិយាយ និងការកំណត់ទាំងអស់ក្នុង Browser នេះ ហើយបើកវិញដោយចុចតែម្តង។", "Save lesson scripts, speakers and settings in this browser and reopen them in one click."],
+  projectNamePh: ["ឈ្មោះគម្រោង (ឧ. មេរៀនប្រភាគ)", "Project name (e.g. Fractions lesson)"],
+  projectSaveNew: ["រក្សាទុកជាគម្រោងថ្មី", "Save as new project"],
+  projectUpdate: ["រក្សាទុកជំនួស", "Update"],
+  projectOpen: ["បើក", "Open"],
+  projectRename: ["ប្តូរឈ្មោះ", "Rename"],
+  projectDuplicate: ["ចម្លង", "Duplicate"],
+  projectEmpty: ["មិនទាន់មានគម្រោងទេ។", "No projects yet."],
+  projectSaved: ["✅ បានរក្សាទុក «{name}»", "✅ Saved “{name}”"],
+  projectLoaded: ["✅ បានបើក «{name}»", "✅ Opened “{name}”"],
+  projectConfirmLoad: ["ការបើកគម្រោងនឹងជំនួសស្គ្រីប និងសំឡេងដែលបានបង្កើតបច្ចុប្បន្ន។ បន្ត?", "Opening a project replaces the current script and generated audio. Continue?"],
+  projectConfirmDelete: ["លុបគម្រោង «{name}»?", "Delete the project “{name}”?"],
+  projectCopySuffix: [" (ច្បាប់ចម្លង)", " (copy)"],
+  projectUnnamed: ["គម្រោងគ្មានឈ្មោះ", "Untitled project"],
+  projectDbError: ["មិនអាចប្រើទីផ្ទុក Browser បានទេ។", "Browser storage is unavailable."],
+  paletteTitle: ["ស្វែងរករហ័ស", "Quick search"],
+  palettePh: ["ស្វែងរកសំឡេង គំរូ ឬគម្រោង…", "Search voices, templates or projects…"],
+  paletteMove: ["ជ្រើស", "select"],
+  paletteOpen: ["បើក", "open"],
+  paletteEmpty: ["រកមិនឃើញអ្វីទេ។", "Nothing found."],
+  paletteVoice: ["សំឡេង", "Voice"],
+  paletteTemplate: ["គំរូ", "Template"],
+  paletteProject: ["គម្រោង", "Project"],
+  shortPlay: ["លេង/ផ្អាក", "play/pause"],
+  shortGen: ["បង្កើត", "generate"],
+  shortSplit: ["កាត់រហ័ស", "fast split"],
+  localSync: ["Sync to Local Folder", "Sync to Local Folder"],
+  localSyncHint: ["ពេលទាញយក .zip ក៏សរសេរចូលថតនេះដែរ (កញ្ចប់ + ថតបកចេញ ដែលមាន manifest.json) សម្រាប់ OpenShot / OpenFilm។ ថតត្រូវនៅក្នុង Home។", "When you download a .zip it is also written to this folder (the pack + an extracted folder with manifest.json) for OpenShot / OpenFilm. The folder must be inside your home."],
+  localSyncOn: ["បើក Sync to Local Folder", "Enable Sync to Local Folder"],
+  savedTo: ["បានរក្សាទុកក្នុង {path}", "Saved to {path}"],
+  playAllDone: ["ស្តាប់ចប់ទាំងអស់។", "Finished playing all chunks."],
+  chars: ["តួអក្សរ", "chars"],
+  chunksUnit: ["កំណាត់", "chunks"],
+  batchOnly: ["សូមបើករបៀបមេរៀនវែងជាមុនសិន។", "Open Batch / Lesson Mode first."],
   chunkText: ["អត្ថបទកំណាត់", "Chunk text"],
   autoNorm: ["បំប្លែងអក្សរសម្រាប់អាន (Auto-Normalize)", "Auto-Normalize for reading"],
   autoNormHint: ["លេខ ដុល្លារ % កាលបរិច្ឆេទ ឯកតា → ពាក្យខ្មែរ", "Numbers, $, %, dates, units → Khmer words"],
@@ -739,6 +777,7 @@ function openSettings() {
   settingsModal.classList.remove("hidden");
   $("apiNewKey").classList.add("hidden");
   refreshApiKeys();
+  refreshLocalSync();
   colabUrlInput.focus();
 }
 function closeSettings() { settingsModal.classList.add("hidden"); }
@@ -1315,6 +1354,17 @@ Body: either \`script\` (auto-split, ≤ 20,000 chars, optional \`max_chars\`) o
 Optional: \`voice\` (male|female), \`rate\` (e.g. "-5%"), \`engine\` (standard|google|gemini|voxcpm), \`studio\` (bool).
 Keep math inside \`$...$\`; the server reads it aloud in Khmer.
 
+### Multi-speaker dialogue
+
+Tag lines with \`[គ្រូ]: ...\` / \`[សិស្ស]: ...\` and add \`speaker_voices\` to give each speaker a voice (speakers you omit use the top-level \`voice\`):
+
+\`\`\`json
+{"script": "[គ្រូ]: សួស្តីសិស្សៗ។\\n[សិស្ស]: សួស្តីគ្រូ។",
+ "speaker_voices": {"គ្រូ": {"voice": "male"}, "សិស្ស": {"voice": "female", "style_prompt": "ញញឹម (Gemini only)"}}}
+\`\`\`
+
+Per speaker: \`voice\` (male|female|narrator), \`style_prompt\` (Gemini), \`rate\`, \`pitch\`, \`cfg_value\` (VoxCPM2), \`clone_voice_id\`. Max 12 speakers. Each manifest chunk then has a \`speaker\` field. With \`chunks\`, each tag starts a new chunk and untagged lines continue the previous speaker.
+
 The ZIP contains:
 - \`chunks/01.mp3, 02.mp3, ...\` — one clip per chunk
 - \`full_voiceover.mp3\` — all chunks joined with 450 ms gaps
@@ -1421,6 +1471,7 @@ document.addEventListener("DOMContentLoaded", () => {
   updateEditorStats();
   loadQuota(currentUid);
   checkServerStatus();
+  refreshLocalSync();
   if (refreshQuotaBtn) {
     refreshQuotaBtn.addEventListener("click", () => loadQuota(currentUid));
   }
@@ -1855,7 +1906,7 @@ function finishRecording(rec, blob) {
 recordBtn.addEventListener("click", () => (recording ? stopRecording() : startRecording()));
 
 // ===== Sidebar៖ ប្តូរទិដ្ឋភាព និងបើក/បិទលើទូរស័ព្ទ =====
-const navButtons = document.querySelectorAll("button.nav-item");
+const navButtons = document.querySelectorAll("button.nav-item[data-view]");
 
 function setSidebarOpen(open) {
   document.body.classList.toggle("sidebar-open", open);
@@ -1919,6 +1970,7 @@ const batchStatus = $("batchStatus");
 const MAX_CONSECUTIVE_ERRORS = 2;
 const BATCH_CONCURRENCY = 3; // ចំនួនកំណាត់ដែលបង្កើតក្នុងពេលតែមួយ
 
+const playAll = { active: false, current: null }; // ស្តាប់តភ្ជាប់ — ម្តងមួយកំណាត់តាមលំដាប់
 let chunks = []; // { el, textEl, audio, waveEl, ws, regenBtn, errorEl, status, blob, url }
 let batchBusy = false; // កំពុងបង្កើតសំឡេង (Generate All ឬ Re-generate)
 let stopRequested = false;
@@ -1941,6 +1993,7 @@ function updateBatchControls() {
   zipBtn.disabled = !done;
   mergeBtn.disabled = srtBtn.disabled = batchBusy || exporting || !done;
   chunks.forEach((c) => (c.regenBtn.disabled = batchBusy || preparing));
+  $("playAllBtn").disabled = !done && !playAll.active;
 }
 
 function setChunkStatus(chunk, status, error = "") {
@@ -1983,7 +2036,7 @@ function buildChunkCard(text, index, speaker = null) {
     updateBatchControls();
     let result;
     try {
-      result = await generateChunk(chunk, await currentVoiceSettings());
+      result = await generateChunk(chunk, await currentVoiceSettings(), { fresh: true }); // Re-take: រំលង Cache, ប៉ះតែកំណាត់នេះ
     } catch (err) {
       result = { ok: false, error: err.message };
     }
@@ -1995,13 +2048,16 @@ function buildChunkCard(text, index, speaker = null) {
   // លេងម្តងមួយ
   chunk.audio.addEventListener("play", () => {
     chunks.forEach((c) => { if (c !== chunk) c.audio.pause(); });
+    if (playAll.active && playAll.current !== chunk) stopPlayAll(); // អ្នកប្រើចុចលេងកំណាត់ផ្សេងដោយខ្លួនឯង
   });
+  chunk.audio.addEventListener("ended", () => { if (playAll.active && playAll.current === chunk) playNextInSequence(); });
   $("chunkList").appendChild(el);
   chunks.push(chunk);
   setChunkStatus(chunk, "pending");
 }
 
 function clearChunks() {
+  stopPlayAll();
   chunks.forEach((c) => {
     c.audio.pause();
     c.ws?.destroy();
@@ -2238,7 +2294,7 @@ async function showChunkWaveform(chunk) {
 }
 
 // បង្កើតសំឡេងកំណាត់មួយ → { ok, error, quota }
-async function generateChunk(chunk, baseSettings) {
+async function generateChunk(chunk, baseSettings, { fresh = false } = {}) {
   const settings = applySpeaker(baseSettings, chunk.speaker); // សំឡេងរបស់តួអង្គ (បើបានកំណត់)
   const text = chunk.textEl.value.trim();
   if (!text) {
@@ -2251,7 +2307,7 @@ async function generateChunk(chunk, baseSettings) {
     const res = await fetch(API_URL, {
       method: "POST",
       headers: await authHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ text, ...settings, ...masteringFlags() }),
+      body: JSON.stringify({ text, ...settings, ...masteringFlags(), ...(fresh ? { fresh: true } : {}) }),
     });
     if (!res.ok) {
       const error = await readErrorMessage(res);
@@ -2366,6 +2422,12 @@ zipBtn.addEventListener("click", async () => {
   ready.forEach((c, i) => form.append("files", c.blob, `chunk_${i + 1}.mp3`));
   form.append("texts", JSON.stringify(ready.map((c) => c.spokenText)));
   addMasteringToForm(form);
+  if (localSync.enabled) await refreshLocalSync(); // Server ជាអ្នកសម្រេច (ADMIN_MODE លើម៉ាស៊ីនផ្ទាល់)
+  const syncLocal = localSync.available && localSync.enabled;
+  if (syncLocal) {
+    form.append("sync_to_local", "true");
+    form.append("local_dir", localSync.dir);
+  }
 
   exporting = true;
   updateBatchControls();
@@ -2377,8 +2439,10 @@ zipBtn.addEventListener("click", async () => {
     if (!res.ok) throw new Error(await readErrorMessage(res));
     triggerDownload(await res.blob(), "khmer_tts_pack.zip");
     const missing = chunks.length - ready.length;
+    const saved = res.headers.get("X-Saved-To");
     batchStatus.textContent = `បានទាញយក .zip (${ready.length} / ${chunks.length} កំណាត់)` +
-      (missing ? ` — ⚠️ ខ្វះ ${missing} កំណាត់ដែលមិនទាន់មានសំឡេង។` : "។");
+      (missing ? ` — ⚠️ ខ្វះ ${missing} កំណាត់ដែលមិនទាន់មានសំឡេង។` : "។") +
+      (saved ? ` 📁 ${tr("savedTo", { path: decodeURIComponent(saved) })}` : "");
   } catch (err) {
     try {
       const count = await clientSideZip();
@@ -2690,8 +2754,477 @@ function setLanguage(next) {
   renderVoiceOptions();
   renderProfileList();
   renderRecordButton();
+  setPlayAllUI();
+  if (!$("projectsModal").classList.contains("hidden")) renderProjects();
+  if (!$("paletteModal").classList.contains("hidden")) renderPalette();
   if (!pendingClone) $("cloneDropText").textContent = tr("dropText");
 }
 document.querySelectorAll(".lang-btn").forEach((b) =>
   b.addEventListener("click", () => setLanguage(b.dataset.lang))
 );
+
+// ===== Step 1.7: Play All · Shortcuts · Command Palette · Projects Vault · Local Folder Sync =====
+
+// ---------- ស្តាប់តភ្ជាប់ទាំងអស់ (Play All) ----------
+function setPlayAllUI() {
+  const btn = $("playAllBtn");
+  btn.textContent = tr(playAll.active ? "stopPlayAll" : "playAll");
+  btn.setAttribute("aria-pressed", String(playAll.active));
+  btn.classList.toggle("btn-accent", playAll.active);
+}
+
+function highlightChunk(chunk) {
+  chunks.forEach((c) => c.el.classList.toggle("chunk-playing", c === chunk));
+}
+
+function playChunkInSequence(chunk) {
+  playAll.current = chunk;
+  highlightChunk(chunk);
+  chunk.el.scrollIntoView({ behavior: "smooth", block: "center" });
+  chunk.audio.currentTime = 0;
+  chunk.audio.play().catch(() => stopPlayAll());
+}
+
+function playNextInSequence() {
+  const from = chunks.indexOf(playAll.current);
+  const next = from < 0 ? null : chunks.slice(from + 1).find((c) => c.status === "ready" && c.url);
+  if (next) playChunkInSequence(next);
+  else {
+    stopPlayAll();
+    batchStatus.textContent = "✅ " + tr("playAllDone");
+  }
+}
+
+function stopPlayAll() {
+  if (!playAll.active) return;
+  playAll.active = false;
+  if (playAll.current && !playAll.current.audio.paused) playAll.current.audio.pause();
+  playAll.current = null;
+  highlightChunk(null);
+  setPlayAllUI();
+  updateBatchControls();
+}
+
+function startPlayAll() {
+  const first = chunks.find((c) => c.status === "ready" && c.url);
+  if (!first) return;
+  chunks.forEach((c) => c.audio.pause());
+  playAll.active = true;
+  setPlayAllUI();
+  playChunkInSequence(first);
+}
+
+$("playAllBtn").addEventListener("click", () => (playAll.active ? stopPlayAll() : startPlayAll()));
+setPlayAllUI();
+
+// ---------- ក្តារចុចកាត់ (Space · Ctrl/⌘+Enter · Ctrl/⌘+Shift+S · Ctrl/⌘+K) ----------
+let lastAudio = null; // សំឡេងចុងក្រោយដែលបានលេង (សម្រាប់ Space បន្ត)
+document.addEventListener("play", (e) => { if (e.target instanceof HTMLMediaElement) lastAudio = e.target; }, true);
+
+const overlayOpen = () => !!document.querySelector(".modal:not(.hidden), .drawer:not(.hidden)");
+const isInteractiveTarget = (t) =>
+  !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|A|SUMMARY|AUDIO)$/.test(t.tagName) || !!t.closest?.('[role="button"],[role="radio"],[role="switch"],[role="combobox"]'));
+
+function toggleActiveAudio() {
+  const playing = [...document.querySelectorAll("audio")].find((a) => !a.paused && !a.ended);
+  if (playing) return void playing.pause();
+  if (lastAudio?.isConnected && lastAudio.src) return void lastAudio.play().catch(() => {});
+  if (document.body.dataset.view === "batch") return startPlayAll();
+  const take = slots[targetSlot];
+  if (take?.blob) take.audio.play().catch(() => {});
+}
+
+function runGenerate() {
+  const btn = document.body.dataset.view === "batch" ? generateAllBtn : generateBtn;
+  if (!btn.disabled) btn.click();
+}
+
+function runFastSplit() {
+  if (document.body.dataset.view !== "batch") setView("batch");
+  if (!fastSplitBtn.disabled) fastSplitBtn.click();
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.isComposing) return; // IME ខ្មែរ
+  const mod = e.metaKey || e.ctrlKey;
+  const key = e.key.toLowerCase();
+  if (mod && key === "k" && !e.shiftKey && !e.altKey) {
+    e.preventDefault();
+    return $("paletteModal").classList.contains("hidden") ? openPalette() : closePalette();
+  }
+  if (!$("paletteModal").classList.contains("hidden")) return; // Palette គ្រប់គ្រងក្តារចុចខ្លួនឯង
+  if (mod && e.key === "Enter") {
+    e.preventDefault();
+    if (!overlayOpen()) runGenerate();
+  } else if (mod && e.shiftKey && key === "s") {
+    e.preventDefault(); // កុំឱ្យ Browser រក្សាទុកទំព័រ
+    if (!overlayOpen()) runFastSplit();
+  } else if ((e.key === " " || e.code === "Space") && !mod && !e.altKey && !e.shiftKey) {
+    if (isInteractiveTarget(e.target) || overlayOpen()) return;
+    e.preventDefault();
+    toggleActiveAudio();
+  }
+});
+
+// ---------- គម្រោងរបស់ខ្ញុំ (Projects Vault — IndexedDB) ----------
+const PROJECTS_DB = "khmer_tts_studio_projects";
+const PROJECTS_STORE = "projects";
+let projectsDbPromise = null;
+let currentProjectId = null;
+let projectCache = [];
+
+function openProjectsDb() {
+  projectsDbPromise ||= new Promise((resolve, reject) => {
+    if (!window.indexedDB) return reject(new Error(tr("projectDbError")));
+    const req = indexedDB.open(PROJECTS_DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(PROJECTS_STORE, { keyPath: "id", autoIncrement: true });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => { projectsDbPromise = null; reject(req.error); };
+  });
+  return projectsDbPromise;
+}
+
+async function projectsTx(mode, action) {
+  const db = await openProjectsDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PROJECTS_STORE, mode);
+    let result;
+    Promise.resolve(action(tx.objectStore(PROJECTS_STORE))).then((r) => (result = r), reject);
+    tx.oncomplete = () => resolve(result);
+    tx.onabort = tx.onerror = () => reject(tx.error);
+  });
+}
+const idbRequest = (req) => new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+
+const listProjects = async () => (await projectsTx("readonly", (st) => idbRequest(st.getAll()))).sort((a, b) => b.updatedAt - a.updatedAt);
+const getProject = (id) => projectsTx("readonly", (st) => idbRequest(st.get(id)));
+const putProject = (record) => projectsTx("readwrite", (st) => idbRequest(st.put(record)));
+const deleteProject = (id) => projectsTx("readwrite", (st) => idbRequest(st.delete(id)));
+
+// រូបថតស្គ្រីប + អ្នកនិយាយ + ការកំណត់ (មិនរួមបញ្ចូលសំឡេង — បង្កើតឡើងវិញបាន)
+function snapshotProject() {
+  return JSON.parse(JSON.stringify({
+    ttsText: textInput.value,
+    batchText: batchInput.value,
+    chunks: chunks.map((c) => ({ text: c.textEl.value, speaker: c.speaker })),
+    speakerMap,
+    settings: {
+      voice: voiceSelect.value, speed: rateRange.value, pitch: pitchRange.value, cfg: cfgRange.value,
+      studio: studioToggle.checked, engine: engineSelect.value, style: stylePromptInput.value,
+    },
+    mastering: { trim: trimToggle.checked, loud: loudToggle.checked, volume: Number(bgmVolume.value) },
+  }));
+}
+
+function setControl(el, value, eventName) {
+  if (value === undefined || value === null) return;
+  if (el.tagName === "SELECT" && ![...el.options].some((o) => o.value === String(value))) return;
+  el.value = value;
+  el.dispatchEvent(new Event(eventName, { bubbles: true }));
+}
+
+function applyProject(project) {
+  const d = project.data || {};
+  const s = d.settings || {};
+  setControl(engineSelect, s.engine, "change");
+  setControl(voiceSelect, s.voice, "change");
+  setControl(rateRange, s.speed, "input");
+  setControl(pitchRange, s.pitch, "input");
+  setControl(cfgRange, s.cfg, "input");
+  if (typeof s.studio === "boolean") { studioToggle.checked = s.studio; studioToggle.dispatchEvent(new Event("change", { bubbles: true })); }
+  setControl(stylePromptInput, s.style ?? "", "input");
+  const m = d.mastering || {};
+  if (typeof m.trim === "boolean") trimToggle.checked = m.trim;
+  if (typeof m.loud === "boolean") loudToggle.checked = m.loud;
+  if (Number.isFinite(m.volume)) bgmVolume.value = Math.min(100, Math.max(0, m.volume));
+  bgmVolume.dispatchEvent(new Event("input", { bubbles: true }));
+
+  setText(String(d.ttsText ?? "").slice(0, MAX_CHARS));
+  batchInput.value = String(d.batchText ?? "").slice(0, 20000);
+  updateBatchCharCount();
+  speakerMap = Object.assign(Object.create(null), d.speakerMap && typeof d.speakerMap === "object" ? d.speakerMap : {});
+  saveSpeakerMap();
+  updateSpeakerCount();
+
+  clearChunks();
+  const saved = Array.isArray(d.chunks) ? d.chunks : [];
+  saved.forEach((c, i) => buildChunkCard(String(c.text ?? ""), i, c.speaker ?? null));
+  $("chunkSection").classList.toggle("hidden", !saved.length);
+  if (saved.length) $("batchModeLabel").textContent = tr("projects");
+  batchStatus.textContent = "";
+  prepareStatus.textContent = "";
+  syncSliderLabels();
+  setView(d.batchText?.trim() || saved.length ? "batch" : "tts");
+  currentProjectId = project.id;
+}
+
+async function openProject(id) {
+  const project = await getProject(id);
+  if (!project) return;
+  if (chunks.some((c) => c.blob) && !confirm(tr("projectConfirmLoad"))) return;
+  applyProject(project);
+  closeProjects();
+  showToast(tr("projectLoaded", { name: project.name }), "info", 3500);
+}
+
+const fmtDate = (t) => new Date(t).toLocaleString(lang === "en" ? "en-GB" : "km-KH", { dateStyle: "medium", timeStyle: "short" });
+
+function projectRow(p) {
+  const li = document.createElement("li");
+  li.className = "project-item";
+  if (p.id === currentProjectId) li.dataset.current = "true";
+  const info = document.createElement("div");
+  info.className = "project-info";
+  const name = document.createElement("strong");
+  name.className = "project-name";
+  name.textContent = p.name;
+  const meta = document.createElement("span");
+  meta.className = "hint";
+  const d = p.data || {};
+  meta.textContent = `${fmtDate(p.updatedAt)} · ${(d.batchText || d.ttsText || "").length.toLocaleString()} ${tr("chars")}` +
+    (d.chunks?.length ? ` · ${d.chunks.length} ${tr("chunksUnit")}` : "");
+  info.append(name, meta);
+
+  const actions = document.createElement("div");
+  actions.className = "project-actions";
+  const mk = (label, cls, fn) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = cls;
+    b.textContent = label;
+    b.addEventListener("click", () => fn(b).catch((err) => setProjectMsg(err.message)));
+    return b;
+  };
+  actions.append(
+    mk(tr("projectOpen"), "btn btn-accent", () => openProject(p.id)),
+    ...(p.id === currentProjectId ? [mk(tr("projectUpdate"), "btn", async () => {
+      await putProject({ ...p, data: snapshotProject(), updatedAt: Date.now() });
+      setProjectMsg(tr("projectSaved", { name: p.name }));
+      await renderProjects();
+    })] : []),
+    mk(tr("projectRename"), "link-btn", async () => {
+      const input = document.createElement("input");
+      input.className = "field";
+      input.maxLength = 80;
+      input.value = p.name;
+      input.setAttribute("aria-label", tr("projectRename"));
+      name.replaceWith(input);
+      input.focus();
+      input.select();
+      let done = false;
+      const finish = async (commit) => {
+        if (done) return;
+        done = true;
+        const next = input.value.trim();
+        if (commit && next && next !== p.name) await putProject({ ...p, name: next, updatedAt: Date.now() });
+        await renderProjects();
+      };
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); finish(true); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+      });
+      input.addEventListener("blur", () => finish(true));
+    }),
+    mk(tr("projectDuplicate"), "link-btn", async () => {
+      const { id, ...rest } = p;
+      await putProject({ ...rest, name: p.name + tr("projectCopySuffix"), createdAt: Date.now(), updatedAt: Date.now() });
+      await renderProjects();
+    }),
+    mk(tr("delete"), "link-btn danger", async () => {
+      if (!confirm(tr("projectConfirmDelete", { name: p.name }))) return;
+      await deleteProject(p.id);
+      if (currentProjectId === p.id) currentProjectId = null;
+      await renderProjects();
+    })
+  );
+  li.append(info, actions);
+  return li;
+}
+
+function setProjectMsg(text) { $("projectMsg").textContent = text || ""; }
+
+async function renderProjects() {
+  try {
+    projectCache = await listProjects();
+  } catch (err) {
+    projectCache = [];
+    setProjectMsg(err.message || tr("projectDbError"));
+  }
+  const list = $("projectList");
+  if (!projectCache.length) {
+    const empty = document.createElement("li");
+    empty.className = "hint";
+    empty.textContent = tr("projectEmpty");
+    return list.replaceChildren(empty);
+  }
+  list.replaceChildren(...projectCache.map(projectRow));
+}
+
+function openProjects() {
+  setSidebarOpen(false);
+  setProjectMsg("");
+  $("projectName").value = "";
+  $("projectsModal").classList.remove("hidden");
+  renderProjects();
+  $("projectName").focus();
+}
+function closeProjects() { $("projectsModal").classList.add("hidden"); }
+
+$("projectsBtn").addEventListener("click", openProjects);
+$("projectsClose").addEventListener("click", closeProjects);
+$("projectsModal").addEventListener("click", (e) => { if (e.target === $("projectsModal")) closeProjects(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("projectsModal").classList.contains("hidden")) closeProjects(); });
+$("projectForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const name = $("projectName").value.trim() || `${tr("projectUnnamed")} ${new Date().toLocaleDateString()}`;
+    const now = Date.now();
+    currentProjectId = await putProject({ name, createdAt: now, updatedAt: now, data: snapshotProject() });
+    $("projectName").value = "";
+    setProjectMsg(tr("projectSaved", { name }));
+    await renderProjects();
+  } catch (err) {
+    setProjectMsg(err.message || tr("projectDbError"));
+  }
+});
+
+// ---------- ស្វែងរករហ័ស (Ctrl/⌘ + K) ----------
+const palette = { items: [], shown: [], index: 0 };
+
+async function buildPaletteItems() {
+  const items = [];
+  [...voiceSelect.options].forEach((o) =>
+    items.push({ kind: "paletteVoice", label: o.textContent.trim(), run: () => { setControl(voiceSelect, o.value, "change"); } }));
+  [...cloneVoiceSelect.options].filter((o) => o.value).forEach((o) =>
+    items.push({ kind: "paletteVoice", label: o.textContent.trim(), run: () => { selectCloneVoice(o.value); useVoxEngine(); } }));
+  [...$("templateSelect").options].filter((o) => o.value).forEach((o) =>
+    items.push({ kind: "paletteTemplate", label: tr(`tpl.${o.value}`), run: () => {
+      setView("tts");
+      $("templateSelect").value = o.value;
+      $("templateSelect").dispatchEvent(new Event("change"));
+    } }));
+  try {
+    (await listProjects()).forEach((p) =>
+      items.push({ kind: "paletteProject", label: p.name, run: () => openProject(p.id) }));
+  } catch (_) { /* គ្មាន IndexedDB — រំលងគម្រោង */ }
+  return items;
+}
+
+function renderPalette() {
+  const q = $("paletteInput").value.trim().toLowerCase();
+  palette.shown = palette.items.filter((it) => !q || `${it.label} ${tr(it.kind)}`.toLowerCase().includes(q));
+  palette.index = Math.min(palette.index, Math.max(0, palette.shown.length - 1));
+  const rows = palette.shown.map((it, i) => {
+    const li = document.createElement("li");
+    li.id = `paletteItem${i}`;
+    li.setAttribute("role", "option");
+    li.setAttribute("aria-selected", String(i === palette.index));
+    li.className = "palette-item";
+    const label = document.createElement("span");
+    label.textContent = it.label;
+    const kind = document.createElement("span");
+    kind.className = "soon-pill";
+    kind.textContent = tr(it.kind);
+    li.append(label, kind);
+    li.addEventListener("mousemove", () => { if (palette.index !== i) { palette.index = i; markPaletteActive(); } });
+    li.addEventListener("click", () => runPaletteItem(i));
+    return li;
+  });
+  if (!rows.length) {
+    const empty = document.createElement("li");
+    empty.className = "hint palette-empty";
+    empty.textContent = tr("paletteEmpty");
+    rows.push(empty);
+  }
+  $("paletteList").replaceChildren(...rows);
+  markPaletteActive();
+}
+
+function markPaletteActive() {
+  [...$("paletteList").children].forEach((li, i) => li.setAttribute("aria-selected", String(i === palette.index)));
+  const active = $("paletteList").children[palette.index];
+  if (active?.id) {
+    $("paletteInput").setAttribute("aria-activedescendant", active.id);
+    active.scrollIntoView({ block: "nearest" });
+  } else $("paletteInput").removeAttribute("aria-activedescendant");
+}
+
+async function openPalette() {
+  if (overlayOpen()) document.querySelectorAll(".modal, .drawer").forEach((m) => m.classList.add("hidden"));
+  setSidebarOpen(false);
+  palette.index = 0;
+  palette.items = [];
+  $("paletteInput").value = "";
+  $("paletteModal").classList.remove("hidden"); // បង្ហាញភ្លាម — Esc មិនឈ្នះការផ្ទុកធាតុទេ
+  renderPalette();
+  $("paletteInput").focus();
+  const items = await buildPaletteItems();
+  if ($("paletteModal").classList.contains("hidden")) return;
+  palette.items = items;
+  renderPalette();
+}
+function closePalette() { $("paletteModal").classList.add("hidden"); }
+
+function runPaletteItem(i) {
+  const item = palette.shown[i];
+  if (!item) return;
+  closePalette();
+  item.run();
+}
+
+$("paletteInput").addEventListener("input", () => { palette.index = 0; renderPalette(); });
+$("paletteInput").addEventListener("keydown", (e) => {
+  if (e.isComposing) return;
+  const n = palette.shown.length;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (n) palette.index = (palette.index + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+    markPaletteActive();
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    runPaletteItem(palette.index);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    closePalette();
+  }
+});
+$("paletteModal").addEventListener("click", (e) => { if (e.target === $("paletteModal")) closePalette(); });
+
+// ---------- Sync to Local Folder (Settings — ADMIN_MODE លើម៉ាស៊ីនផ្ទាល់ប៉ុណ្ណោះ) ----------
+const LOCAL_SYNC_KEY = "khmer_tts_studio_local_sync_v1";
+const DEFAULT_LOCAL_DIR = "~/Movies/KhmerTTS_Exports/";
+const localSync = { available: false, enabled: false, dir: DEFAULT_LOCAL_DIR };
+try {
+  const saved = JSON.parse(localStorage.getItem(LOCAL_SYNC_KEY) || "{}");
+  localSync.enabled = saved.enabled === true;
+  if (typeof saved.dir === "string" && saved.dir.trim()) localSync.dir = saved.dir.trim();
+} catch (_) {}
+
+function saveLocalSync() {
+  try { localStorage.setItem(LOCAL_SYNC_KEY, JSON.stringify({ enabled: localSync.enabled, dir: localSync.dir })); } catch (_) {}
+}
+
+async function refreshLocalSync() {
+  localSync.available = false;
+  if (IS_LOCAL) {
+    try {
+      const res = await fetch(`${API_BASE}/api/local-export`, { headers: await authHeaders() });
+      if (res.ok) localSync.available = (await res.json()).available === true;
+    } catch (_) { /* Server មិនទាន់ដំណើរការ */ }
+  }
+  $("localSyncSection").classList.toggle("hidden", !localSync.available);
+  $("localSyncToggle").checked = localSync.enabled;
+  $("localSyncDir").value = localSync.dir;
+  $("localSyncDir").disabled = !localSync.enabled;
+}
+
+$("localSyncToggle").addEventListener("change", (e) => {
+  localSync.enabled = e.target.checked;
+  $("localSyncDir").disabled = !localSync.enabled;
+  saveLocalSync();
+});
+$("localSyncDir").addEventListener("change", (e) => {
+  localSync.dir = e.target.value.trim() || DEFAULT_LOCAL_DIR;
+  e.target.value = localSync.dir;
+  saveLocalSync();
+});

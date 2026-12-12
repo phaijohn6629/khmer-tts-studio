@@ -6,7 +6,8 @@ import re
 import shutil
 import uuid
 from pathlib import Path
-from typing import List, Optional
+from urllib.parse import quote
+from typing import Dict, List, Optional
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,10 +20,11 @@ import costs
 from api_keys import Identity
 from audio_post import BGM_DEFAULT_VOLUME_PCT, ffmpeg_available, is_supported_bgm
 from khmer_normalizer import auto_normalize
+from local_export import DEFAULT_EXPORT_DIR, local_export_available, save_pack_locally
 from quota import check_quota, log_usage
 from rate_limit import check_script_rate_limit
 from providers.voxcpm import _api_url, resolve_remote_url, validate_remote_url
-from script_director import prepare_script, strip_speaker_tags
+from script_director import MAX_SPEAKERS, parse_dialogue, prepare_script, strip_speaker_tags
 from text_processor import normalize_keeping_pause_tags
 from tts_engine import (
     DEFAULT_PITCH,
@@ -79,6 +81,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Saved-To", "X-Cache"],
 )
 
 UPLOADED_VOICES_DIR = Path(__file__).resolve().parent / "uploaded_voices"
@@ -115,6 +118,7 @@ class TTSRequest(BaseModel):
     # Studio Mastering (ស្រេចចិត្ត) — ធ្វើក្រោយ cache ដូច្នេះមិនប៉ះសំឡេងដើម
     trim_silence: bool = Field(default=False, description="Trim excess leading/trailing silence.")
     normalize_loudness: bool = Field(default=False, description="Normalize to -14 LUFS.")
+    fresh: bool = Field(default=False, description="Re-take: skip the audio cache and synthesize again (replaces the cached clip).")
 
 
 class NormalizeRequest(BaseModel):
@@ -384,12 +388,13 @@ def enforce_limits(identity: Identity, engine: str, chars: int) -> None:
         raise HTTPException(status_code=503, detail=CAP_MESSAGE)
 
 
-async def billed_synthesize(identity: Identity, text: str, engine: str, **kw):
-    """Cache hit → ភ្លាមៗ គ្មានកូតា គ្មានចំណាយ | Cache miss → ពិនិត្យកូតា/ពិដាន → upstream → កត់ត្រា"""
+async def billed_synthesize(identity: Identity, text: str, engine: str, refresh: bool = False, **kw):
+    """Cache hit → ភ្លាមៗ គ្មានកូតា គ្មានចំណាយ | Cache miss → ពិនិត្យកូតា/ពិដាន → upstream → កត់ត្រា
+    refresh=True (Re-take) → រំលង cache តែងតែបង្កើតថ្មី (គិតកូតា) ហើយជំនួសសំឡេងក្នុង cache"""
     chars = len(text)
-    if not is_cached(text, engine=engine, **kw):
+    if refresh or not is_cached(text, engine=engine, **kw):
         enforce_limits(identity, engine, chars)
-    audio, hit = await synthesize_cached(text, engine=engine, **kw)
+    audio, hit = await synthesize_cached(text, engine=engine, refresh=refresh, **kw)
     if hit:
         costs.record("saved", engine, chars)
     else:
@@ -419,6 +424,7 @@ async def generate_tts(req: TTSRequest, identity: Identity = Depends(current_ide
     try:
         audio_bytes, hit = await billed_synthesize(
             identity, req.text, req.engine,
+            refresh=req.fresh,
             voice_key=req.voice,
             rate=req.rate,
             pitch=req.pitch,
@@ -443,6 +449,16 @@ async def generate_tts(req: TTSRequest, identity: Identity = Depends(current_ide
 
 
 # ===== Batch / Render Pack =====
+class SpeakerVoice(BaseModel):
+    """សំឡេងរបស់អ្នកនិយាយម្នាក់ (ជំនួសតម្លៃទូទៅរបស់ request) — ទុកទទេ = ប្រើតម្លៃទូទៅ"""
+    voice: Optional[str] = Field(default=None, pattern="^(male|female|narrator)$")
+    style_prompt: Optional[str] = Field(default=None, max_length=200, description="Gemini only.")
+    rate: Optional[str] = Field(default=None, max_length=10)
+    pitch: Optional[str] = Field(default=None, max_length=10)
+    cfg_value: Optional[float] = Field(default=None, ge=1.0, le=3.0)
+    clone_voice_id: Optional[str] = Field(default=None, max_length=100)
+
+
 class BatchRequest(BaseModel):
     """Provide EITHER `chunks` (already split) OR `script` (auto-split by punctuation)."""
     chunks: Optional[List[str]] = Field(
@@ -464,43 +480,94 @@ class BatchRequest(BaseModel):
     custom_rules: List[PronunciationRule] = Field(default_factory=list, max_length=100)
     trim_silence: bool = Field(default=False, description="Trim excess leading/trailing silence of each chunk.")
     normalize_loudness: bool = Field(default=False, description="Normalize each chunk and the full voiceover to -14 LUFS.")
+    speaker_voices: Optional[Dict[str, SpeakerVoice]] = Field(
+        default=None, max_length=MAX_SPEAKERS,
+        description=(
+            "Multi-speaker dialogue: map a speaker tag name to its voice, e.g. "
+            '`{"គ្រូ": {"voice": "male"}, "សិស្ស": {"voice": "female", "style_prompt": "cheerful"}}`. '
+            "Lines are tagged `[គ្រូ]: …` in `script` (or in each `chunks` item). Speakers not listed use the request defaults. "
+            "Each manifest chunk then carries a `speaker` field."
+        ),
+    )
+    sync_to_local: bool = Field(default=False, description="Also write the pack to a local folder (ADMIN_MODE desktop only).")
+    local_dir: Optional[str] = Field(default=None, max_length=300, description=f"Folder inside your home. Default {DEFAULT_EXPORT_DIR}.")
+
+
+def _batch_plan(req: BatchRequest):
+    """ត្រឡប់ (texts, speakers) — speakers ស្របតាម texts (ឈ្មោះ ឬ None) ឬ None បើគ្មានស្លាកអ្នកនិយាយ"""
+    if bool(req.chunks) == bool(req.script):
+        raise HTTPException(status_code=400, detail="សូមផ្តល់ `chunks` ឬ `script` តែមួយប៉ុណ្ណោះ។")
+    if req.speaker_voices and any(not (0 < len(n) <= 30) for n in req.speaker_voices):
+        raise HTTPException(status_code=400, detail="ឈ្មោះអ្នកនិយាយត្រូវមាន 1–30 តួអក្សរ។")
+    speakers: Optional[List[Optional[str]]] = None
+    if req.script:
+        prepared = prepare_script(req.script, mode="fast", max_chars=req.max_chars)
+        texts, speakers = prepared["chunks"], prepared.get("speakers")
+    elif req.speaker_voices:
+        # chunks ពហុអ្នកនិយាយ៖ ស្លាកនីមួយៗក្លាយជាកំណាត់ដាច់ដោយឡែក; បន្ទាត់គ្មានស្លាកបន្តអ្នកនិយាយមុន
+        texts, speakers, current = [], [], None
+        for chunk in req.chunks:
+            for name, body in parse_dialogue(chunk):
+                current = name or current
+                texts.append(body)
+                speakers.append(current)
+    else:
+        texts = [strip_speaker_tags(c).strip() for c in req.chunks]
+    pairs = [(t.strip(), speakers[i] if speakers else None) for i, t in enumerate(texts)]
+    pairs = [(t, sp) for t, sp in pairs if t]
+    if not pairs:
+        raise HTTPException(status_code=400, detail="អត្ថបទមិនអាចទទេបានទេ។")
+    texts = [t for t, _ in pairs]
+    if any(len(t) > 5000 for t in texts) or sum(len(t) for t in texts) > MAX_PACK_CHARS:
+        raise HTTPException(status_code=400, detail=f"អត្ថបទវែងពេក (សរុបអតិបរមា {MAX_PACK_CHARS:,} តួអក្សរ)។")
+    names = [sp for _, sp in pairs]
+    return texts, (names if any(names) else None)
 
 
 def _batch_texts(req: BatchRequest) -> List[str]:
-    if bool(req.chunks) == bool(req.script):
-        raise HTTPException(status_code=400, detail="សូមផ្តល់ `chunks` ឬ `script` តែមួយប៉ុណ្ណោះ។")
-    texts = [strip_speaker_tags(c).strip() for c in req.chunks] if req.chunks else prepare_script(
-        req.script, mode="fast", max_chars=req.max_chars
-    )["chunks"]
-    texts = [t for t in texts if t]
-    if not texts:
-        raise HTTPException(status_code=400, detail="អត្ថបទមិនអាចទទេបានទេ។")
-    if any(len(t) > 5000 for t in texts) or sum(len(t) for t in texts) > MAX_PACK_CHARS:
-        raise HTTPException(status_code=400, detail=f"អត្ថបទវែងពេក (សរុបអតិបរមា {MAX_PACK_CHARS:,} តួអក្សរ)។")
-    return texts
+    return _batch_plan(req)[0]
 
 
-async def synthesize_batch(identity: Identity, req: BatchRequest, texts: List[str]):
-    """បង្កើតគ្រប់កំណាត់ (ស្របគ្នា ≤3) ត្រឡប់ [(audio, cached)] តាមលំដាប់ដើម"""
-    kw = dict(
+def _speaker_kw(base: dict, sv: Optional[SpeakerVoice], engine: str) -> dict:
+    """ការកំណត់សំឡេងរបស់អ្នកនិយាយ ជំនួសតម្លៃទូទៅ (ដូច applySpeaker ក្នុង Frontend)"""
+    if not sv:
+        return base
+    kw = dict(base)
+    if sv.voice:
+        kw["voice_key"] = "male" if sv.voice == "narrator" else sv.voice
+        kw["voice_style"] = "narrator" if sv.voice == "narrator" else None
+    if sv.style_prompt and engine == "gemini":
+        kw["style_prompt"] = sv.style_prompt
+    for field_name, key in (("rate", "rate"), ("pitch", "pitch"), ("cfg_value", "cfg_value"), ("clone_voice_id", "clone_voice_id")):
+        if getattr(sv, field_name) is not None:
+            kw[key] = getattr(sv, field_name)
+    return kw
+
+
+async def synthesize_batch(identity: Identity, req: BatchRequest, texts: List[str], speakers: Optional[List[Optional[str]]] = None):
+    """បង្កើតគ្រប់កំណាត់ (ស្របគ្នា ≤3) ត្រឡប់ [(audio, cached)] តាមលំដាប់ដើម
+    speakers (ស្រេចចិត្ត) + req.speaker_voices → សំឡេងផ្សេងគ្នាតាមអ្នកនិយាយ"""
+    base = dict(
         voice_key=req.voice, rate=req.rate, pitch=req.pitch, studio=req.studio,
         clone_voice_id=req.clone_voice_id, cfg_value=req.cfg_value, voice_style=req.voice_style,
         remote_url=await resolve_remote_url(req.colab_url), style_prompt=req.style_prompt,
         custom_rules=[(r.find, r.replace) for r in req.custom_rules],
     )
+    voices = req.speaker_voices or {}
+    kws = [_speaker_kw(base, voices.get(speakers[i]) if speakers and speakers[i] else None, req.engine) for i in range(len(texts))]
     # ពិនិត្យសរុបមុនចាប់ផ្តើម ដើម្បីកុំចំណាយលុយហើយបរាជ័យពាក់កណ្តាលផ្លូវ (តែកំណាត់ដែលមិនទាន់មាន cache)
-    uncached = sum(len(t) for t in texts if not is_cached(t, engine=req.engine, **kw))
+    uncached = sum(len(t) for t, kw in zip(texts, kws) if not is_cached(t, engine=req.engine, **kw))
     if uncached:
         enforce_limits(identity, req.engine, uncached)
 
     semaphore = asyncio.Semaphore(1 if req.engine == "gemini" else 3)  # Gemini free tier ~3 req/នាទី
 
-    async def one(text: str):
+    async def one(text: str, kw: dict):
         async with semaphore:
             audio, hit = await billed_synthesize(identity, text, req.engine, **kw)
             return await master_text_clip(audio, text, req.trim_silence, req.normalize_loudness), hit
 
-    tasks = [asyncio.ensure_future(one(t)) for t in texts]
+    tasks = [asyncio.ensure_future(one(t, kw)) for t, kw in zip(texts, kws)]
     try:
         return await asyncio.gather(*tasks)
     except BaseException:
@@ -515,14 +582,15 @@ async def synthesize_batch(identity: Identity, req: BatchRequest, texts: List[st
 async def tts_batch(req: BatchRequest, identity: Identity = Depends(current_identity)):
     """Returns `{chunks: [{index, text, audio_base64, cached}], cached_count}`. Use `/api/v1/render-pack` for a ready .zip."""
     api_keys.require_scope(identity, "tts")
-    texts = _batch_texts(req)
+    texts, speakers = _batch_plan(req)
     try:
-        results = await synthesize_batch(identity, req, texts)
+        results = await synthesize_batch(identity, req, texts, speakers)
     except Exception as e:
         raise http_error(e)
     return {
         "chunks": [
-            {"index": i + 1, "text": t, "audio_base64": base64.b64encode(a).decode("ascii"), "cached": hit}
+            {"index": i + 1, "text": t, "audio_base64": base64.b64encode(a).decode("ascii"), "cached": hit,
+             **({"speaker": speakers[i]} if speakers else {})}
             for i, (t, (a, hit)) in enumerate(zip(texts, results))
         ],
         "cached_count": sum(1 for _, hit in results if hit),
@@ -541,21 +609,25 @@ ZIP_RESPONSE = {
     "/api/v1/render-pack", tags=["agents"], operation_id="renderPack", responses=ZIP_RESPONSE,
     summary="Render a Khmer voiceover pack (.zip) for video timelines",
 )
-async def render_pack(req: BatchRequest, identity: Identity = Depends(current_identity)):
+async def render_pack(req: BatchRequest, request: Request, identity: Identity = Depends(current_identity)):
     """Render `script` (or `chunks`) to Khmer speech and return a .zip with `chunks/01.mp3`…,
     `full_voiceover.mp3`, `subtitles.srt` and `manifest.json`. In the manifest, each chunk has
     `file_duration_ms` (exact length of its MP3, for placing clips on an OpenShot/OpenFilm track),
-    and `start_ms`/`end_ms` (position inside `full_voiceover.mp3` / the .srt)."""
+    and `start_ms`/`end_ms` (position inside `full_voiceover.mp3` / the .srt).
+    Dialogue: tag lines `[គ្រូ]: …` and pass `speaker_voices` to give each speaker its own voice; every manifest chunk then has a `speaker`."""
     api_keys.require_scope(identity, "render")
     if not ffmpeg_available():
         raise HTTPException(status_code=500, detail="រកមិនឃើញ FFmpeg នៅលើម៉ាស៊ីន Server ទេ។")
-    texts = _batch_texts(req)
+    if req.sync_to_local and not local_export_available(identity, request):
+        raise HTTPException(status_code=403, detail="Sync to Local Folder ប្រើបានតែលើម៉ាស៊ីនផ្ទាល់ក្នុងមុខងារ ADMIN_MODE ប៉ុណ្ណោះ។")
+    texts, speakers = _batch_plan(req)
     try:
-        results = await synthesize_batch(identity, req, texts)
+        results = await synthesize_batch(identity, req, texts, speakers)
+        meta = {"engine": req.engine, "voice": req.voice, "cached_chunks": sum(1 for _, h in results if h)}
+        if speakers:
+            meta["speakers"] = list(dict.fromkeys(n for n in speakers if n))
         pack = await build_render_pack(
-            [a for a, _ in results], texts,
-            {"engine": req.engine, "voice": req.voice, "cached_chunks": sum(1 for _, h in results if h)},
-            loudnorm=req.normalize_loudness,
+            [a for a, _ in results], texts, meta, loudnorm=req.normalize_loudness, speakers=speakers,
         )
     except RuntimeError as e:
         if isinstance(e, TTSUpstreamError):
@@ -563,10 +635,10 @@ async def render_pack(req: BatchRequest, identity: Identity = Depends(current_id
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise http_error(e)
-    return Response(
-        content=pack, media_type="application/zip",
-        headers={"Content-Disposition": 'attachment; filename="khmer_render_pack.zip"'},
-    )
+    headers = {"Content-Disposition": 'attachment; filename="khmer_render_pack.zip"'}
+    if req.sync_to_local:
+        headers["X-Saved-To"] = quote(save_pack_locally(pack, req.local_dir, identity, request, "render_pack")["folder"], safe="/")
+    return Response(content=pack, media_type="application/zip", headers=headers)
 
 
 @app.post(
@@ -579,10 +651,15 @@ async def batch_zip(
     bgm: Optional[UploadFile] = File(None, description="Optional background music (MP3/WAV) mixed into full_voiceover.mp3."),
     bgm_volume: float = Form(BGM_DEFAULT_VOLUME_PCT, ge=0, le=100, description="BGM volume, percent."),
     normalize_loudness: bool = Form(False, description="Normalize full_voiceover.mp3 to -14 LUFS."),
+    sync_to_local: bool = Form(False, description="Also write the pack to a local folder (ADMIN_MODE desktop only)."),
+    local_dir: Optional[str] = Form(None, max_length=300),
+    request: Request = None,
     identity: Identity = Depends(current_identity),
 ):
     """No synthesis (no quota or cost): packs MP3s you already have into the same .zip layout as `/api/v1/render-pack`."""
     api_keys.require_scope(identity, "render")
+    if sync_to_local and not local_export_available(identity, request):
+        raise HTTPException(status_code=403, detail="Sync to Local Folder ប្រើបានតែលើម៉ាស៊ីនផ្ទាល់ក្នុងមុខងារ ADMIN_MODE ប៉ុណ្ណោះ។")
     try:
         captions = json.loads(texts)
         valid = isinstance(captions, list) and all(isinstance(t, str) for t in captions)
@@ -610,10 +687,17 @@ async def batch_zip(
         )
     except RuntimeError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return Response(
-        content=pack, media_type="application/zip",
-        headers={"Content-Disposition": 'attachment; filename="khmer_tts_pack.zip"'},
-    )
+    headers = {"Content-Disposition": 'attachment; filename="khmer_tts_pack.zip"'}
+    if sync_to_local:
+        headers["X-Saved-To"] = quote(save_pack_locally(pack, local_dir, identity, request, "tts_pack")["folder"], safe="/")
+    return Response(content=pack, media_type="application/zip", headers=headers)
+
+
+@app.get("/api/local-export", include_in_schema=False)
+def local_export_config(request: Request, identity: Identity = Depends(current_identity)):
+    """Frontend ប្រើដើម្បីដឹងថាបង្ហាញ «Sync to Local Folder» ឬអត់ (Server ជាអ្នកសម្រេច មិនមែន Frontend)"""
+    ok = local_export_available(identity, request)
+    return {"available": ok, "default_dir": DEFAULT_EXPORT_DIR if ok else None}
 
 
 @app.post("/api/script/split", tags=["agents"], summary="Split a long script into speakable chunks")
