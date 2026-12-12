@@ -60,13 +60,86 @@ def test_builds_skeleton_and_contiguous_clips(tmp_path):
     assert 'id="khmer-tts-01"' in doc and 'id="khmer-tts-04"' in doc
 
 
-def test_assets_and_vtt_written(tmp_path):
+def test_assets_and_unified_captions_written(tmp_path):
     _, proj, _ = built(tmp_path)
+    d = proj / "assets" / "khmer-tts"
     for i in range(1, 5):
-        assert (proj / "assets" / "khmer-tts" / f"{i:02d}.mp3").is_file()
-    vtt = (proj / "assets" / "khmer-tts" / "01.vtt").read_text(encoding="utf-8")
-    assert vtt.startswith("WEBVTT\n\n00:00:00.000 --> 00:00:01.234\n")
+        assert (d / f"{i:02d}.mp3").is_file()
+        assert not (d / f"{i:02d}.vtt").exists()  # no per-chunk captions
+    vtt = (d / "captions.vtt").read_text(encoding="utf-8")
+    assert vtt.startswith("WEBVTT\n\n")
+    assert re.findall(r"^(\S+) --> (\S+)$", vtt, re.MULTILINE) == [
+        ("00:00:00.000", "00:00:01.234"), ("00:00:01.234", "00:00:03.235"),
+        ("00:00:03.235", "00:00:04.234"), ("00:00:04.234", "00:00:07.734"),
+    ]
     assert "&lt;b&gt;" in vtt  # text escaped
+
+
+def test_stale_per_chunk_vtt_removed(tmp_path):
+    pack = make_pack(tmp_path)
+    proj = tmp_path / "p"
+    (proj / "assets" / "khmer-tts").mkdir(parents=True)
+    (proj / "assets" / "khmer-tts" / "01.vtt").write_text("WEBVTT\n")
+    assert bof.main([str(pack), str(proj)]) == 0
+    assert not (proj / "assets" / "khmer-tts" / "01.vtt").exists()
+
+
+def test_captions_skip_empty_text_but_keep_time(tmp_path):
+    chunks = [{"file": "a.mp3", "text": "one", "file_duration_ms": 1000},
+              {"file": "b.mp3", "text": "  ", "file_duration_ms": 500},
+              {"file": "c.mp3", "text": "two\n\nthree", "file_duration_ms": 2000}]
+    vtt = bof.build_captions(chunks)
+    assert "00:00:01.500 --> 00:00:03.500\ntwo\nthree\n" in vtt
+    assert vtt.count("-->") == 2
+
+
+def test_long_timeline_uses_hours(tmp_path):
+    assert bof.build_captions([{"file": "a.mp3", "text": "x", "file_duration_ms": 3_661_001}]).count("01:01:01.001") == 1
+
+
+def test_verify_captions_detects_drift_and_missing(tmp_path):
+    _, proj, chunks = built(tmp_path)
+    assert bof.verify_captions(proj, chunks) == 4
+    cap = proj / "assets" / "khmer-tts" / "captions.vtt"
+    cap.write_text(cap.read_text(encoding="utf-8").replace("00:00:03.235 -->", "00:00:03.300 -->"), encoding="utf-8")
+    with pytest.raises(bof.VerifyError, match="caption cue 3"):
+        bof.verify_captions(proj, chunks)
+    cap.unlink()
+    with pytest.raises(bof.VerifyError, match="captions.vtt"):
+        bof.verify_captions(proj, chunks)
+
+
+MANUAL = (
+    '<section>\n  <audio id="music" src="assets/bgm.mp3#t=0,30" at="0" fade-in="1" fade-out="2" volume="0.2"></audio>\n</section>\n'
+    '<section>\n  <img id="logo" src="assets/logo.png#t=0,5" at="0">\n</section>\n'
+    '<section>\n  <div id="overlay" at="2">Title</div>\n</section>\n'
+)
+
+
+def test_rerun_preserves_manual_tracks_byte_for_byte(tmp_path):
+    pack = make_pack(tmp_path)
+    proj = tmp_path / "p"
+    proj.mkdir()
+    (proj / "film.html").write_text(f"<!doctype html><html><body>\n{MANUAL}</body></html>", encoding="utf-8")
+    assert bof.main([str(pack), str(proj)]) == 0
+    first = (proj / "film.html").read_text(encoding="utf-8")
+    assert bof.main([str(pack), str(proj)]) == 0
+    second = (proj / "film.html").read_text(encoding="utf-8")
+    assert first == second  # idempotent
+    assert MANUAL in second
+    assert second.count("<section>") == 4 and second.count('id="khmer-tts-') == 4
+
+
+def test_rerun_with_changed_manifest_replaces_only_narration(tmp_path):
+    proj = tmp_path / "p"
+    proj.mkdir()
+    (proj / "film.html").write_text(f"<!doctype html><html><body>\n{MANUAL}</body></html>", encoding="utf-8")
+    assert bof.main([str(make_pack(tmp_path)), str(proj)]) == 0
+    pack2 = make_pack(tmp_path / "v2", durs=[500, 700])
+    assert bof.main([str(pack2), str(proj)]) == 0
+    doc = (proj / "film.html").read_text(encoding="utf-8")
+    assert MANUAL in doc and doc.count('id="khmer-tts-') == 2
+    assert (proj / "assets" / "khmer-tts" / "captions.vtt").read_text(encoding="utf-8").count("-->") == 2
 
 
 def test_existing_film_preserved_and_rerun_replaces_track(tmp_path):

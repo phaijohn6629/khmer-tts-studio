@@ -6,16 +6,19 @@ Follows OpenFilm's film.html schema (skill `openfilm/film`): each <section> is a
 track of non-overlapping clips; an <audio> clip is `src="file#t=in,out"` placed
 at `at` seconds; media lives in assets/; a sound's words are a .vtt beside it.
 
-- Copies chunks/NN.mp3 to <project>/assets/khmer-tts/NN.mp3 and writes a
-  NN.vtt beside each (one cue with the chunk text; Studio builds the caption
-  track from it).
+- Copies chunks/NN.mp3 to <project>/assets/khmer-tts/NN.mp3 and writes ONE
+  unified assets/khmer-tts/captions.vtt spanning all chunks (one cue per chunk,
+  timestamps = the same cumulative integer ms as the clips). Stale per-chunk
+  NN.vtt files from older runs are removed so captions are not doubled.
 - Creates a starter film.html if missing. Writes/replaces ONE track (<section>)
   whose clips have ids `khmer-tts-NN`; every other track is left untouched.
 - Clips are back-to-back: `at` and `#t=0,dur` come from cumulative integer ms of
   `file_duration_ms` (no float drift).
+- Re-runs only touch the `khmer-tts-NN` track, captions.vtt and the NN.mp3
+  copies; every other track (music fades, logos, overlays) stays byte-identical.
 - Step 4: re-reads film.html and checks every <audio> file exists, clip count
   matches manifest.json, clips are contiguous, and total length = sum of
-  `file_duration_ms` (±1 ms).
+  `file_duration_ms` (±1 ms); then checks captions.vtt cues line up with the clips.
 
 Exit codes: 0 ok, 1 verification failed, 2 bad input.
 """
@@ -31,6 +34,7 @@ from pathlib import Path
 TOLERANCE_MS = 1
 ID_PREFIX = "khmer-tts-"
 ASSET_DIR = "assets/khmer-tts"
+CAPTIONS_NAME = "captions.vtt"
 SECTION_RE = re.compile(r"[ \t]*<section\b[^>]*>.*?</section>[ \t]*\n?", re.DOTALL)
 
 SKELETON = """<!doctype html>
@@ -124,20 +128,67 @@ def write_film(project_dir: Path, section: str) -> Path:
     return film
 
 
+def build_captions(chunks: list) -> str:
+    """One WEBVTT for the whole narration: cue N spans chunk N's cumulative [start, end) in ms."""
+    cues = []
+    cursor = 0
+    for c in chunks:
+        dur = int(round(c["file_duration_ms"]))
+        text = str(c.get("text", "")).strip()
+        if text:
+            text = html.escape(text, quote=False).replace("-->", "--&gt;")
+            text = re.sub(r"\n[ \t]*\n+", "\n", text)  # a blank line would end the cue
+            cues.append(f"{_vtt_time(cursor)} --> {_vtt_time(cursor + dur)}\n{text}\n")
+        cursor += dur
+    return "WEBVTT\n\n" + "\n".join(cues)
+
+
 def copy_assets(pack_dir: Path, project_dir: Path, chunks: list) -> None:
-    """Copy chunk MP3s and write a .vtt beside each. Missing MP3s are left for Step 4 to report."""
+    """Copy chunk MP3s and write the unified captions.vtt. Missing MP3s are left for Step 4 to report."""
     out = project_dir / ASSET_DIR
     out.mkdir(parents=True, exist_ok=True)
     for c in chunks:
         src = pack_dir / c["file"]
         if src.is_file():
             shutil.copyfile(src, out / Path(c["file"]).name)
-        text = str(c.get("text", "")).strip()
-        if text:
-            dur = int(round(c["file_duration_ms"]))
-            text = html.escape(text, quote=False).replace("-->", "--&gt;")
-            cue = f"WEBVTT\n\n00:00:00.000 --> {_vtt_time(dur)}\n{text}\n"
-            (out / f"{_stem(c)}.vtt").write_text(cue, encoding="utf-8")
+        stale = out / f"{_stem(c)}.vtt"  # per-chunk captions from older runs
+        if stale.is_file():
+            stale.unlink()
+    (out / CAPTIONS_NAME).write_text(build_captions(chunks), encoding="utf-8")
+
+
+def _vtt_ms(t: str) -> int:
+    parts = t.strip().split(":")
+    h, m = (int(parts[0]), int(parts[1])) if len(parts) == 3 else (0, int(parts[0]))
+    sec, _, frac = parts[-1].partition(".")
+    return ((h * 60 + m) * 60 + int(sec)) * 1000 + int((frac + "000")[:3])
+
+
+def verify_captions(project_dir: Path, chunks: list) -> int:
+    """Check captions.vtt: one cue per chunk with text, each exactly on its chunk's cumulative span."""
+    path = project_dir / ASSET_DIR / CAPTIONS_NAME
+    if not path.is_file():
+        raise VerifyError(f"{ASSET_DIR}/{CAPTIONS_NAME} not found")
+    body = path.read_text(encoding="utf-8")
+    if not body.startswith("WEBVTT"):
+        raise VerifyError("captions.vtt does not start with WEBVTT")
+    found = re.findall(r"^(\S+) --> (\S+)", body, re.MULTILINE)
+    expected, cursor = [], 0
+    for c in chunks:
+        dur = int(round(c["file_duration_ms"]))
+        if str(c.get("text", "")).strip():
+            expected.append((cursor, cursor + dur))
+        cursor += dur
+    try:
+        got = [(_vtt_ms(a), _vtt_ms(b)) for a, b in found]
+    except ValueError:
+        raise VerifyError("captions.vtt has an invalid timestamp")
+    if len(got) != len(expected):
+        raise VerifyError(f"captions cue count {len(got)} != expected {len(expected)}")
+    for n, (g, e) in enumerate(zip(got, expected), 1):
+        if abs(g[0] - e[0]) > TOLERANCE_MS or abs(g[1] - e[1]) > TOLERANCE_MS:
+            raise VerifyError(f"caption cue {n} is {g[0]}-{g[1]} ms, expected {e[0]}-{e[1]} ms")
+    return len(got)
 
 
 class _NarrationParser(HTMLParser):
@@ -210,6 +261,7 @@ def main(argv=None) -> int:
         copy_assets(args.pack_dir, args.project_dir, chunks)
         write_film(args.project_dir, build_section(chunks))
         total = verify_film(args.project_dir, chunks)
+        verify_captions(args.project_dir, chunks)
     except PackError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
