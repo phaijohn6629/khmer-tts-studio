@@ -478,6 +478,7 @@ class BatchRequest(BaseModel):
     voice_style: Optional[str] = Field(default=None, pattern="^narrator$")
     colab_url: Optional[str] = Field(default=None, max_length=200)
     custom_rules: List[PronunciationRule] = Field(default_factory=list, max_length=100)
+    include_spoken_text: bool = Field(default=False, description="Render pack only: add `spoken_text` (the Khmer reading of LaTeX/numbers) to each manifest chunk. `text`, .srt and .vtt keep the raw source.")
     trim_silence: bool = Field(default=False, description="Trim excess leading/trailing silence of each chunk.")
     normalize_loudness: bool = Field(default=False, description="Normalize each chunk and the full voiceover to -14 LUFS.")
     speaker_voices: Optional[Dict[str, SpeakerVoice]] = Field(
@@ -628,6 +629,7 @@ async def render_pack(req: BatchRequest, request: Request, identity: Identity = 
             meta["speakers"] = list(dict.fromkeys(n for n in speakers if n))
         pack = await build_render_pack(
             [a for a, _ in results], texts, meta, loudnorm=req.normalize_loudness, speakers=speakers,
+            include_spoken_text=req.include_spoken_text, engine=req.engine,
         )
     except RuntimeError as e:
         if isinstance(e, TTSUpstreamError):

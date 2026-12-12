@@ -34,6 +34,7 @@ from providers import DEFAULT_ENGINE, get_provider
 from text_processor import (
     _PAUSE_TAG,
     apply_custom_rules,
+    normalize_keeping_pause_tags,
     normalize_math_and_numbers,
     split_pause_segments,
     split_pause_tags,
@@ -321,6 +322,17 @@ def _srt_time(ms: int) -> str:
     return f"{hours:02}:{minutes:02}:{seconds:02},{ms:03}"
 
 
+def spoken_text_for(
+    text: str, engine: Optional[str] = None, custom_rules: Optional[List[Tuple[str, str]]] = None
+) -> str:
+    """
+    អត្ថបទដែលត្រូវអានជាខ្មែរពិតប្រាកដ (LaTeX/លេខ → ពាក្យ) សម្រាប់ការមើលជាមុន និង `spoken_text` ក្នុង manifest។
+    ស្លាក [pause] ត្រូវលុប។ .srt/.vtt និង `text` នៅរក្សា LaTeX ដើម មិនប្រើអត្ថបទនេះទេ។
+    """
+    spoken = normalize_keeping_pause_tags(_PAUSE_TAG.sub(" ", text), engine, custom_rules)
+    return "\n".join(line for line in (" ".join(l.split()) for l in spoken.splitlines()) if line)
+
+
 def build_srt(texts: List[str], timings: List[Tuple[int, int]]) -> str:
     """បង្កើតឯកសារ .srt — ស្លាក [pause] មិនបង្ហាញ ហើយគ្មានបន្ទាត់ទទេក្នុងប្លុក"""
     blocks = []
@@ -336,7 +348,8 @@ def build_srt(texts: List[str], timings: List[Tuple[int, int]]) -> str:
 async def build_render_pack(
     clips: List[bytes], texts: List[str], meta: Optional[Dict[str, Any]] = None,
     bgm: Optional[bytes] = None, bgm_volume_pct: float = BGM_DEFAULT_VOLUME_PCT, loudnorm: bool = False,
-    speakers: Optional[List[Optional[str]]] = None,
+    speakers: Optional[List[Optional[str]]] = None, include_spoken_text: bool = False,
+    engine: Optional[str] = None,
 ) -> bytes:
     """
     កញ្ចប់ .zip៖ chunks/01.mp3… + full_voiceover.mp3 + subtitles.srt + manifest.json
@@ -362,6 +375,8 @@ async def build_render_pack(
             "end_ms": end,
             "duration_ms": end - start,
             **({"speaker": speakers[i]} if speakers else {}),
+            # ស្រេចចិត្ត៖ `text` នៅជា LaTeX ដើម; `spoken_text` ជាអត្ថបទខ្មែរដែលបានអានពិត
+            **({"spoken_text": spoken_text_for(text, engine)} if include_spoken_text else {}),
         })
     manifest = {
         "version": 1,

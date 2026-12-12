@@ -188,15 +188,22 @@ def number_to_khmer_words(num_str: str) -> str:
     return " ".join(out)
 
 from khmer_math_lexicon import (
+    ANGLE_WORD,
+    BINOMIAL_WORD,
     BOUND_FROM,
     BOUND_TO,
     CLASSROOM_EXPRESSIONS,
+    COMBINATORICS_WORDS,
+    CONJUGATE_WORD,
+    CURRENCY_CENT,
     CURRENCY_DOLLAR,
     DERIVATIVE_PRIMES,
     FRACTION_WORD,
     FUNCTION_NAME_LETTERS,
     FUNCTION_OF,
     INTERVAL_CLOSED,
+    INVERSE_FUNCTION_WORD,
+    INVERSE_TRIG,
     INTERVAL_OPEN,
     INTERVAL_WORD,
     KHMER_ABBREVIATIONS,
@@ -204,6 +211,7 @@ from khmer_math_lexicon import (
     LATEX_COMMANDS,
     LATEX_IGNORED_COMMANDS,
     LATEX_NUMBER_SETS,
+    LATEX_OPERATOR_NAMES,
     LOG_BASE,
     MATH_LETTER_SOUNDS,
     MOEYS_MATH_FUNCTIONS,
@@ -212,6 +220,9 @@ from khmer_math_lexicon import (
     MOEYS_UNITS,
     NTH_ROOT,
     PROSODY_CONNECTORS,
+    SEGMENT_WORD,
+    SET_WORD,
+    STANDALONE_PRIMES,
     SUBSCRIPT_WORD,
 )
 
@@ -221,6 +232,7 @@ RESERVED_WORDS = {
     "km", "dm", "cm", "mm", "kg", "mg",
     "dx", "dy", "dz", "dt", "vec", "ok",
     "sqrt", "max", "min",
+    "lg", "sec", "csc", "sinh", "cosh", "arg",
 }
 
 # អក្សរឡាតាំងមួយតួឯកឯង (អថេរគណិត) ដែលមិនជាប់នឹងអក្សរឡាតាំងផ្សេង ឬអក្សរកាត់ភាសាអង់គ្លេស (I'm, don't)
@@ -319,11 +331,13 @@ def _currency_to_khmer(match) -> str:
     if _MATH_CONTINUATION.match(text, end) and _CLOSING_DOLLAR.match(text, end):
         return match.group(0)
     whole, frac = match.group(1).replace(",", ""), match.group(2)
-    if frac:
+    if frac and len(frac) > 2:  # $1.999 → ទសភាគធម្មតា
         amount = _decimal_to_khmer(re.match(r"(.+)\.(.+)", f"{whole}.{frac}")).strip()
-    else:
-        amount = number_to_khmer_words(whole)
-    return f" {amount} {CURRENCY_DOLLAR} "
+        return f" {amount} {CURRENCY_DOLLAR} "
+    # $14.50 → "ដប់បួន ដុល្លារ ហាសិប សេន" (ដូច auto_normalize)
+    cents = int(frac.translate(KHMER_DIGITS).ljust(2, "0")) if frac else 0
+    out = f" {number_to_khmer_words(whole)} {CURRENCY_DOLLAR} "
+    return out + (f"{number_to_khmer_words(str(cents))} {CURRENCY_CENT} " if cents else "")
 
 
 def math_spans(text: str) -> List[Tuple[int, int]]:
@@ -455,13 +469,94 @@ def _subscript_to_text(match) -> str:
     return f"{base} {SUBSCRIPT_WORD} {index} "
 
 
+def _spell(letters: str) -> str:
+    """អក្សរឡាតាំងច្រើនតួ (AB, ABC) → អានម្តងមួយតួ (អា បេ សេ)"""
+    return " ".join(_letter_sound(ch) for ch in letters if ch.isalpha())
+
+
+# ===== អនុគមន៍ច្រាស និងដេរីវេឈរតែឯង (ត្រូវធ្វើមុន ^{...} ទូទៅ) =====
+_INVERSE_EXP = r"\^\s*(?:\{\s*[-−]\s*1\s*\}|[-−]1(?![0-9០-៩]))"
+_INVERSE_FUNC = re.compile(r"(?<![A-Za-z\\'’])([fgh])\s*" + _INVERSE_EXP + r"(?:\s*\(([^()\n]*)\))?")
+_INVERSE_TRIG_RE = re.compile(r"(?<![A-Za-z])\\?(sin|cos|tan)\s*" + _INVERSE_EXP)
+_STANDALONE_PRIME = re.compile(r"(?<![A-Za-z'’\\])y(['’′]{1,3}|[″‴])(?![A-Za-z'’])")
+
+
+def _inverse_func_to_text(match) -> str:
+    name, arg = match.group(1), match.group(2)
+    tail = f" {FUNCTION_OF} {arg.strip()}" if arg and arg.strip() else ""
+    return f" {INVERSE_FUNCTION_WORD} {FUNCTION_OF} {name}{tail} "
+
+
+def _standalone_prime_to_khmer(match) -> str:
+    marks = match.group(1)
+    count = 2 if marks == "″" else 3 if marks == "‴" else len(marks)
+    return f" {_letter_sound('y')} {STANDALONE_PRIMES[count]} "
+
+
+def apply_inverse_notation(text: str) -> str:
+    """f^{-1}(x) → "អនុគមន៍ច្រាស នៃ f នៃ x", sin^{-1} → arcsin, y'/y'' → "អ៊ីក្រិក ព្រីម/សឺកុង"។"""
+    out = _INVERSE_TRIG_RE.sub(lambda m: f" {INVERSE_TRIG[m.group(1)]} ", text)
+    out = _INVERSE_FUNC.sub(_inverse_func_to_text, out)
+    return _STANDALONE_PRIME.sub(_standalone_prime_to_khmer, out)
+
+
+# ===== ផ្សំ/ចម្លាស់/ពែមុយតាស្យុង៖ C_n^k, A_n^k, P_n^k (អក្សរធំតែប៉ុណ្ណោះ ដើម្បីរក្សាស្លាកធរណីមាត្រ A, P, C) =====
+_SA = r"(?:\{\s*([^{}]+?)\s*\}|([A-Za-z0-9]))"
+_COMB_SUB_SUP = re.compile(r"(?<![A-Za-z\\])([CAP])\s*_\s*" + _SA + r"\s*\^\s*" + _SA)
+_COMB_SUP_SUB = re.compile(r"(?<![A-Za-z\\])([CAP])\s*\^\s*" + _SA + r"\s*_\s*" + _SA)
+
+
+def _combinatorics_to_text(match, sub_first: bool) -> str:
+    first = match.group(2) or match.group(3)
+    second = match.group(4) or match.group(5)
+    n, k = (first, second) if sub_first else (second, first)
+    return f" {COMBINATORICS_WORDS[match.group(1)]} {_wrap(n)} {_wrap(k)} "
+
+
+def _combinatorics(text: str) -> str:
+    out = _COMB_SUB_SUP.sub(lambda m: _combinatorics_to_text(m, True), text)
+    return _COMB_SUP_SUB.sub(lambda m: _combinatorics_to_text(m, False), out)
+
+
+# ===== \bar{z} (ឆ្លាស់កុំផ្លិច) · \overline{AB} (អង្កត់) · \widehat{ABC}, \hat{A} (មុំ) =====
+def _decorated_letters(text: str) -> str:
+    def conj(m):
+        return f" {_letter_sound(m.group(1) or m.group(2))} {CONJUGATE_WORD} "
+
+    out = re.sub(r"\\(?:overline|bar)(?![A-Za-z])\s*(?:\{\s*([a-z])\s*\}|([a-z])(?![A-Za-z]))", conj, text)
+    out = re.sub(
+        r"\\(?:overline|bar)(?![A-Za-z])\s*\{\s*([A-Z](?:\s*[A-Z])+)\s*\}",
+        lambda m: f" {SEGMENT_WORD} {_spell(m.group(1))} ",
+        out,
+    )
+    return re.sub(
+        r"\\(?:widehat|hat)(?![A-Za-z])\s*\{\s*([A-Z](?:\s*[A-Z]){0,3})\s*\}",
+        lambda m: f" {ANGLE_WORD} {_spell(m.group(1))} ",
+        out,
+    )
+
+
+def _set_to_text(match) -> str:
+    """\\{1,2,3\\} → "សំណុំ 1 , 2 , 3" (ក្បៀសជាសញ្ញាបំបែក មិនមែនទសភាគ)"""
+    return f" {SET_WORD} " + re.sub(r"\s*,\s*", " , ", match.group(1)) + " "
+
+
 def _latex_to_text(src: str) -> str:
     """បំប្លែងពាក្យបញ្ជា LaTeX ទៅជាសញ្ញាគណិតធម្មតា ដែលជំហានបន្ទាប់អានជាខ្មែរបាន។"""
     out = src.replace("\\$", " ").replace("{,}", ",")
+    out = apply_inverse_notation(out)
+    out = _combinatorics(out)
+    out = _decorated_letters(out)
+    out = re.sub(
+        r"\\(?:mathrm|operatorname)\s*\{\s*(Re|Im|arg)\s*\}",
+        lambda m: f" {LATEX_OPERATOR_NAMES[m.group(1)]} ",
+        out,
+    )
     out = _VARIABLE_SUBSCRIPT.sub(_subscript_to_text, out)
     out = re.sub(r"\\(?:begin|end)\s*\{[^{}]*\}(?:\{[^{}]*\})?", " ", out)
     out = re.sub(r"\\\\(?:\[[^\]]*\])?", "\n", out)  # \\ = ចុះបន្ទាត់
     out = re.sub(r"\\(?:left|right)\s*\.", " ", out)
+    out = re.sub(r"\\\{(.*?)\\\}", _set_to_text, out)  # \{ … \} = សំណុំ
     out = re.sub(r"\\[{}]", " ", out)
     out = out.replace("\\%", "%").replace("\\|", "|")
     out = re.sub(r"\\[,;:! ]|~|&", " ", out)
@@ -479,11 +574,16 @@ def _latex_to_text(src: str) -> str:
     while previous != out:
         previous = out
         out = re.sub(
-            r"\\(?:text|textbf|textit|mathrm|mathbf|mathit|operatorname|boxed|overline|bar|hat)\s*" + _GROUP,
+            r"\\(?:text|textbf|textit|mathrm|mathbf|mathit|operatorname|boxed|overline|bar|widehat|hat)\s*" + _GROUP,
             r" \1 ",
             out,
         )
         out = re.sub(r"\\(?:vec|overrightarrow)\s*" + _GROUP, r" vec(\1) ", out)
+        out = re.sub(
+            r"\\[dt]?binom(?![A-Za-z])" + _ARG + _ARG,
+            lambda m: f" {BINOMIAL_WORD} {_wrap(_arg(m, 1))} {_wrap(_arg(m, 3))} ",
+            out,
+        )
         out = re.sub(r"\^\s*" + _GROUP, _superscript_to_text, out)
         out = re.sub(r"_\s*\{([^{}]*)\}(?=\s*[\^_])", lambda m: f"_\x03{m.group(1)}\x04", out)
         out = re.sub(r"\\[dtc]?frac(?![A-Za-z])" + _ARG + _ARG, _frac_to_text, out)
@@ -506,7 +606,7 @@ def _latex_to_text(src: str) -> str:
 
 # អក្សរជាប់គ្នាក្នុងកន្សោមគណិត (4ac) គឺជាអថេរដាច់ពីគ្នា។ ក្រុមទី ១ គឺអ្វីដែលមិនត្រូវបំបែក
 _ADJACENT_VARIABLES = re.compile(
-    r"(\\(?:text\w*|mathrm|operatorname|begin|end|vec|overrightarrow)\s*\{[^{}]*\}|\\[A-Za-z]+)"
+    r"(\\(?:text\w*|mathrm|operatorname|begin|end|vec|overrightarrow|overline|bar|widehat|hat)\s*\{[^{}]*\}|\\[A-Za-z]+)"
     r"|(?<![A-Za-z])([A-Za-z]{2,3})(?![A-Za-z])"
 )
 
@@ -544,6 +644,7 @@ def strip_latex(text: str) -> str:
 def normalize_math_and_numbers(text: str, engine: Optional[str] = None) -> str:
     out = text.replace("\r\n", "\n").replace("\r", "\n")
     out = strip_latex(out)
+    out = apply_inverse_notation(out)
     out = apply_pronunciation_fixes(out, engine)
 
     for abbr, full in KHMER_ABBREVIATIONS:
@@ -565,7 +666,12 @@ def normalize_math_and_numbers(text: str, engine: Optional[str] = None) -> str:
     out = re.sub(r"([០-៩0-9])([A-Za-z])", r"\1 \2", out)
     out = re.sub(r"([A-Za-z])([០-៩0-9])", r"\1 \2", out)
 
-    out = re.sub(r"\bvec\s*\(\s*([A-Za-z]+)\s*\)", r" វ៉ិចទ័រ \1 ", out, flags=re.IGNORECASE)
+    out = re.sub(
+        r"\bvec\s*\(\s*([A-Za-z]+)\s*\)",
+        lambda m: f" វ៉ិចទ័រ {_spell(m.group(1))} ",
+        out,
+        flags=re.IGNORECASE,
+    )
     out = re.sub(r"\bP\s*\(\s*([A-Z])\s*\)", r" ប្រូបាប៊ីលីតេនៃ \1 ", out)
     # អនុគមន៍ទូទៅ f(a), g(x), h(t), P(x), u(n) និងដេរីវេ f'(a), f''(x)
     out = _FUNCTION_CALL.sub(_function_call_to_khmer, out)

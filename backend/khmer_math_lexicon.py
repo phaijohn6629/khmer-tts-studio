@@ -60,6 +60,12 @@ MOEYS_MATH_SYMBOLS = [
     ("≅", " ប៉ុនគ្នានឹង "),
     ("△", " ត្រីកោណ "),
     ("∠", " មុំ "),
+    ("∴", " ដូចនេះ "),
+    ("∵", " ព្រោះ "),
+    ("∂", " ដេរីវេដោយផ្នែក "),
+    ("Σ", " ស៊ីកម៉ា "),
+    ("Ω", " អូមេហ្គា "),
+    ("Π", " ផាយធំ "),
     ("°", " ដឺក្រេ "),
     ("%", " ភាគរយ "),
     ("=", " ស្មើ "),
@@ -75,10 +81,15 @@ MOEYS_MATH_FUNCTIONS = [
     ("arcsin", " អាកស៊ីនុស "),
     ("arccos", " អាកកូស៊ីនុស "),
     ("arctan", " អាកតង់សង់ "),
+    ("sinh", " ស៊ីនុសអ៊ីពែបូលីក "),
+    ("cosh", " កូស៊ីនុសអ៊ីពែបូលីក "),
     ("sin", " ស៊ីនុស "),
     ("cos", " កូស៊ីនុស "),
     ("tan", " តង់សង់ "),
     ("cot", " កូតង់សង់ "),
+    ("sec", " សេកង់ "),
+    ("csc", " កូសេកង់ "),
+    ("lg", " លោការីតគោលដប់ "),
     ("log", " លោការីត "),
     ("ln", " លោការីតនេពែ "),
     ("max", " អតិបរមា "),
@@ -205,6 +216,9 @@ LATEX_COMMANDS = {
     "theta": "θ", "lambda": "λ", "mu": "μ", "sigma": "σ", "omega": "ω",
     "phi": "φ", "varphi": "φ",
     "lvert": "|", "rvert": "|", "vert": "|", "mid": "|",
+    "therefore": "∴", "because": "∵", "partial": "∂",
+    "Sigma": "Σ", "Omega": "Ω", "Pi": "Π",
+    "Re": "ផ្នែកពិត នៃ", "Im": "ផ្នែកនិម្មិត នៃ", "arg": "អាគុយម៉ង់ នៃ",
     "ldots": "...", "cdots": "...", "dots": "...",
 }
 
@@ -213,6 +227,26 @@ LATEX_IGNORED_COMMANDS = {
     "left", "right", "big", "Big", "bigg", "Bigg", "displaystyle", "textstyle",
     "limits", "nolimits", "quad", "qquad",
 }
+
+# \mathrm{Re}, \operatorname{Im}, \operatorname{arg} (ចំនួនកុំផ្លិច)
+LATEX_OPERATOR_NAMES = {"Re": "ផ្នែកពិត នៃ", "Im": "ផ្នែកនិម្មិត នៃ", "arg": "អាគុយម៉ង់ នៃ"}
+
+# ពាក្យអានរបស់ផ្សំ/ចម្លាស់/ពែមុយតាស្យុង៖ C_n^k, A_n^k, P_n^k (អក្សរធំតែប៉ុណ្ណោះ)
+COMBINATORICS_WORDS = {"C": "បន្សំ", "A": "ចម្លាស់", "P": "ពែមុយតាស្យុង"}
+BINOMIAL_WORD = "បន្សំ"
+SET_WORD = "សំណុំ"  # \{ ... \}
+
+# បន្ទាត់/មុំលើអក្សរធំ និងអថេរកុំផ្លិច
+SEGMENT_WORD = "អង្កត់"  # \overline{AB}
+ANGLE_WORD = "មុំ"  # \widehat{ABC}, \hat{A}
+CONJUGATE_WORD = "បារ"  # \bar{z}
+
+# អនុគមន៍ច្រាស f^{-1}(x)
+INVERSE_FUNCTION_WORD = "អនុគមន៍ច្រាស"
+# sin^{-1} → arcsin (ត្រូវអានតាម MOEYS_MATH_FUNCTIONS)
+INVERSE_TRIG = {"sin": "arcsin", "cos": "arccos", "tan": "arctan"}
+# y', y'' (ដេរីវេនៃ y ឈរតែឯង)
+STANDALONE_PRIMES = {1: "ព្រីម", 2: "សឺកុង", 3: "ត្រីព្រីម"}
 
 LATEX_NUMBER_SETS = {"R": "ℝ", "N": "ℕ", "Z": "ℤ", "Q": "ℚ", "C": "ℂ"}
 
