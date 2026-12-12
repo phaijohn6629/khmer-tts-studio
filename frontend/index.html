@@ -353,15 +353,39 @@
               <h3><span data-i18n="quota">កូតា</span> <span id="quotaPlan" class="soon-pill">FREE</span></h3>
               <button type="button" id="refreshQuotaBtn" class="link-btn" data-i18n="refresh">ផ្ទុកឡើងវិញ</button>
             </div>
+            <div id="usageBanner" class="usage-banner hidden" role="alert">
+              <span id="usageBannerText"></span>
+              <button type="button" id="usageBannerClose" class="link-btn" aria-label="បិទ" data-i18n-aria-label="close">✕</button>
+            </div>
             <div class="stack">
               <div>
-                <div class="quota-label"><span data-i18n="hours5">៥ ម៉ោង</span><span id="quota5hText">0 / 2,400</span></div>
+                <div class="quota-label"><span data-i18n="hours5">ការប្រើ ៥ ម៉ោង</span><span><b id="quota5hPct"></b> <span id="quota5hText">0 / 2,400</span></span></div>
                 <div class="quota-track"><div id="quota5hBar" class="quota-fill" style="width:0%"></div></div>
               </div>
               <div>
-                <div class="quota-label"><span data-i18n="days7">៧ ថ្ងៃ</span><span id="quotaWeekText">0 / 8,000</span></div>
+                <div class="quota-label"><span data-i18n="days7">ការប្រើប្រចាំសប្តាហ៍</span><span><b id="quotaWeekPct"></b> <span id="quotaWeekText">0 / 8,000</span></span></div>
                 <div class="quota-track"><div id="quotaWeekBar" class="quota-fill" style="width:0%"></div></div>
               </div>
+            </div>
+          </section>
+
+          <!-- Admin ប៉ុណ្ណោះ៖ ចំណាយ USD (Customer មិនឃើញ ហើយ Server មិនផ្ញើទិន្នន័យនេះទៅពួកគេទេ) -->
+          <section id="adminBox" class="card hidden" aria-live="polite">
+            <div class="card-head">
+              <h3><span data-i18n="adminCost">ចំណាយ (Admin)</span> <span class="soon-pill">ADMIN</span></h3>
+              <button type="button" id="refreshAdminBtn" class="link-btn" data-i18n="refresh">ផ្ទុកឡើងវិញ</button>
+            </div>
+            <div class="stack">
+              <div class="quota-label"><span data-i18n="spentToday">ចំណាយថ្ងៃនេះ (ប៉ាន់ស្មាន)</span><b id="adminSpent">$0.00</b></div>
+              <div class="quota-track"><div id="adminCapBar" class="quota-fill" style="width:0%"></div></div>
+              <div class="quota-label"><span data-i18n="savedToday">សន្សំបានពី Cache</span><b id="adminSaved">$0.00</b></div>
+              <label for="adminCapInput" class="label" data-i18n="dailyCap">ពិដានចំណាយប្រចាំថ្ងៃ (USD, 0 = គ្មាន)</label>
+              <div class="inline-row">
+                <input type="number" id="adminCapInput" class="field" min="0" step="0.5" placeholder="0" />
+                <button type="button" id="adminCapSave" class="btn" data-i18n="save">រក្សាទុក</button>
+              </div>
+              <p id="adminCapMsg" class="status"></p>
+              <div id="adminMasterKeys" class="hint"></div>
             </div>
           </section>
         </aside>
@@ -437,7 +461,7 @@
 
   <!-- ===== Settings Modal ===== -->
   <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
-    <div class="card modal-box">
+    <div class="card modal-box modal-wide">
       <div class="card-head">
         <h2 id="settingsTitle" data-i18n="serverSettings">ការកំណត់ Server</h2>
         <button type="button" id="settingsClose" class="link-btn" aria-label="បិទ" data-i18n-aria-label="close">✕</button>
@@ -453,8 +477,33 @@
           <button type="button" id="colabSaveBtn" class="btn btn-accent" data-i18n="save">រក្សាទុក</button>
         </div>
       </div>
+
+      <!-- AI Agent & Developer API — Admin និង Customer ដូចគ្នា -->
+      <section class="modal-section" aria-labelledby="apiTitle">
+        <h3 id="apiTitle" data-i18n="apiTitle">AI Agent &amp; Developer API</h3>
+        <p class="hint" data-i18n="apiHint">បង្កើត Key ផ្ទាល់ខ្លួនសម្រាប់ Claude Code, ChatGPT Codex/Actions, Cursor ឬ OpenShot/OpenFilm។ ការប្រើប្រាស់ត្រូវកាត់ពីកូតារបស់អ្នក។</p>
+        <p id="apiSignInNote" class="hint hidden" data-i18n="apiNeedLogin">សូមចូលប្រើជាមួយ Google ដើម្បីបង្កើត API Key។</p>
+        <div id="apiKeyControls">
+          <div class="inline-row">
+            <input type="text" id="apiKeyName" class="field" maxlength="60" placeholder="ឈ្មោះ Key (ឧ. Claude Code)" data-i18n-placeholder="apiKeyName" />
+            <button type="button" id="apiKeyCreate" class="btn btn-accent" data-i18n="apiCreate">បង្កើត Key</button>
+          </div>
+          <div id="apiNewKey" class="api-new hidden">
+            <p class="hint" data-i18n="apiShownOnce">ចម្លង Key ឥឡូវនេះ — វានឹងមិនបង្ហាញម្តងទៀតទេ។</p>
+            <div class="inline-row">
+              <input type="text" id="apiNewKeyValue" class="field mono" readonly />
+              <button type="button" id="apiNewKeyCopy" class="btn" data-i18n="copy">ចម្លង</button>
+            </div>
+          </div>
+          <ul id="apiKeyList" class="key-list"></ul>
+          <p id="apiKeyMsg" class="status"></p>
+        </div>
+        <button type="button" id="copyAgentsBtn" class="btn btn-block" data-i18n="copyAgents">ចម្លងការណែនាំ AI Agent (AGENTS.md)</button>
+      </section>
     </div>
   </div>
+
+  <div id="toastHost" class="toast-host" aria-live="polite"></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/wavesurfer.js@7.8.16/dist/wavesurfer.min.js"></script>

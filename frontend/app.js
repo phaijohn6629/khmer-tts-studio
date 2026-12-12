@@ -9,6 +9,13 @@ const API_URL = `${API_BASE}/api/tts`;
 
 // សម្គាល់អ្នកប្រើប្រាស់៖ "guest" ពេលមិនទាន់ចូល, ប្តូរជា user.uid ពេលចូលជាមួយ Google
 let currentUid = "guest";
+// Firebase ID token (កំណត់ក្នុង initAuth) — Server ផ្ទៀងផ្ទាត់ដើម្បីដឹង uid/role ពិតប្រាកដ
+let getAuthToken = async () => null;
+async function authHeaders(extra = {}) {
+  let token = null;
+  try { token = await getAuthToken(); } catch (_) {}
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+}
 
 // ===== Firebase config (បិទភ្ជាប់តម្លៃពី Firebase Console) =====
 // Console → Project settings → General → Your apps → Web app → SDK setup and configuration
@@ -155,8 +162,20 @@ const I18N = {
   pitch: ["កម្រិតសំឡេង", "Pitch"],
   quota: ["កូតា", "Quota"],
   refresh: ["ផ្ទុកឡើងវិញ", "Refresh"],
-  hours5: ["៥ ម៉ោង", "5 hours"],
-  days7: ["៧ ថ្ងៃ", "7 days"],
+  hours5: ["ការប្រើ ៥ ម៉ោង", "5-Hour Usage"],
+  days7: ["ការប្រើប្រចាំសប្តាហ៍", "Weekly Usage"],
+  adminCost: ["ចំណាយ (Admin)", "Spend (Admin)"],
+  spentToday: ["ចំណាយថ្ងៃនេះ (ប៉ាន់ស្មាន)", "Spent today (estimate)"],
+  savedToday: ["សន្សំបានពី Cache", "Saved by cache"],
+  dailyCap: ["ពិដានចំណាយប្រចាំថ្ងៃ (USD, 0 = គ្មាន)", "Daily hard spending cap (USD, 0 = none)"],
+  apiTitle: ["AI Agent & Developer API", "AI Agent & Developer API"],
+  apiHint: ["បង្កើត Key ផ្ទាល់ខ្លួនសម្រាប់ Claude Code, ChatGPT Codex/Actions, Cursor ឬ OpenShot/OpenFilm។ ការប្រើប្រាស់ត្រូវកាត់ពីកូតារបស់អ្នក។", "Create your own key for Claude Code, ChatGPT Codex/Actions, Cursor or OpenShot/OpenFilm. Usage counts against your quota."],
+  apiNeedLogin: ["សូមចូលប្រើជាមួយ Google ដើម្បីបង្កើត API Key។", "Sign in with Google to create an API key."],
+  apiKeyName: ["ឈ្មោះ Key (ឧ. Claude Code)", "Key name (e.g. Claude Code)"],
+  apiCreate: ["បង្កើត Key", "Create key"],
+  apiShownOnce: ["ចម្លង Key ឥឡូវនេះ — វានឹងមិនបង្ហាញម្តងទៀតទេ។", "Copy the key now — it will not be shown again."],
+  copy: ["ចម្លង", "Copy"],
+  copyAgents: ["ចម្លងការណែនាំ AI Agent (AGENTS.md)", "Copy AI Agent Instructions (AGENTS.md)"],
   dictHint: ["ជំនួសពាក្យមុនពេលអាន។ ច្បាប់មិនប៉ះរូបមន្តក្នុង $...$ ទេ។", "Replaces words before reading. Rules never touch $...$ formulas."],
   dictFind: ["ពាក្យក្នុងអត្ថបទ", "Word in text"],
   dictFindPlaceholder: ["ឧ. log", "e.g. log"],
@@ -629,6 +648,8 @@ function openSettings() {
   colabUrlInput.value = colabUrl;
   colabUrlMsg.textContent = "";
   settingsModal.classList.remove("hidden");
+  $("apiNewKey").classList.add("hidden");
+  refreshApiKeys();
   colabUrlInput.focus();
 }
 function closeSettings() { settingsModal.classList.add("hidden"); }
@@ -936,7 +957,7 @@ generateBtn.addEventListener("click", async () => {
     const settings = await currentVoiceSettings();
     const response = await fetchWithWakeupNotice(API_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ text, ...settings }),
     });
 
@@ -984,33 +1005,254 @@ function applyQuotaBar(barEl, textEl, used = 0, limit = 1) {
   }
 }
 
+// ===== Toast + ការជូនដំណឹងកូតា (50% / 75% / 95–100%, ម្តងក្នុងមួយការឆ្លងកាត់) =====
+function showToast(message, kind = "info", ms = 9000) {
+  const host = $("toastHost");
+  if (!host) return;
+  const el = document.createElement("div");
+  el.className = `toast ${kind === "info" ? "" : kind}`.trim();
+  const text = document.createElement("span");
+  text.textContent = message; // textContent ជានិច្ច — គ្មាន HTML injection
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "link-btn";
+  close.textContent = "✕";
+  close.setAttribute("aria-label", tr("close"));
+  const dismiss = () => el.remove();
+  close.addEventListener("click", dismiss);
+  el.append(text, close);
+  host.appendChild(el);
+  if (ms) setTimeout(dismiss, ms);
+}
+
+const ALERT_STEPS = [95, 75, 50];
+const usageBanner = $("usageBanner");
+$("usageBannerClose").addEventListener("click", () => usageBanner.classList.add("hidden"));
+
+function alertKey(windowId) { return `khmer_tts_alert_${currentUid}_${windowId}`; }
+
+function checkUsageAlert(windowId, windowLabel, pct) {
+  if (pct == null) return;
+  const level = ALERT_STEPS.find((step) => pct >= step) || 0;
+  let last = 0;
+  try { last = Number(localStorage.getItem(alertKey(windowId))) || 0; } catch (_) {}
+  // រក្សាកម្រិតបច្ចុប្បន្នជានិច្ច (ធ្លាក់ចុះវិញ → ឆ្លងម្តងទៀតនឹងជូនដំណឹងម្តងទៀត)
+  try { localStorage.setItem(alertKey(windowId), String(level)); } catch (_) {}
+  if (level <= last) return;
+  const kind = level >= 95 ? "danger" : level >= 75 ? "warn" : "info";
+  const message = level >= 95
+    ? (pct >= 100
+      ? `${windowLabel}៖ អស់កូតាហើយ (100%)។ ប្រើម៉ាស៊ីនស្តង់ដារ ឬរង់ចាំកូតាថ្មី។`
+      : `${windowLabel}៖ ជិតអស់កូតាហើយ (${pct}%)។`)
+    : `${windowLabel}៖ បានប្រើ ${level}% នៃកូតាហើយ។`;
+  showToast(message, kind);
+  $("usageBannerText").textContent = message;
+  usageBanner.className = `usage-banner ${kind === "info" ? "" : kind}`.trim();
+}
+
+let currentRole = "customer";
+
+function showUsageFigures(barEl, textEl, pctEl, used, limit, pct) {
+  if (!barEl || !textEl) return;
+  if (limit == null) { // គ្មានកំណត់ (Admin ឬម៉ាស៊ីនឥតគិតថ្លៃ)
+    textEl.textContent = `${Number(used || 0).toLocaleString()} / ∞`;
+    barEl.style.width = "0%";
+    barEl.classList.remove("warn", "danger");
+    if (pctEl) pctEl.textContent = "";
+    return;
+  }
+  applyQuotaBar(barEl, textEl, used, limit);
+  if (pctEl) pctEl.textContent = `${pct ?? 0}%`;
+}
+
 async function loadQuota(uid = currentUid) {
   try {
-    const res = await fetch(`${API_BASE}/api/quota/${encodeURIComponent(uid)}`);
+    const headers = await authHeaders();
+    const res = await fetch(`${API_BASE}/api/v1/usage`, { headers });
     if (!res.ok) return;
     const data = await res.json();
 
     if (quotaPlanEl && data.plan) {
       quotaPlanEl.textContent = String(data.plan).toUpperCase();
     }
-    if (data.quota_unavailable) {
-      // Firestore ពេញ/មិនអាចប្រើបាន៖ បង្ហាញសារ និងដាក់របារ 0%
-      const msg = "មិនអាចទាញកូតា (Firestore ពេញ)";
-      [[quota5hBarEl, quota5hTextEl], [quotaWeekBarEl, quotaWeekTextEl]].forEach(([bar, text]) => {
-        if (text) text.textContent = msg;
-        if (bar) {
-          bar.style.width = "0%";
-          bar.classList.remove("warn", "danger");
-        }
-      });
-      return;
-    }
-    applyQuotaBar(quota5hBarEl, quota5hTextEl, data.used_5h, data.limit_5h);
-    applyQuotaBar(quotaWeekBarEl, quotaWeekTextEl, data.used_week, data.limit_week);
+    showUsageFigures(quota5hBarEl, quota5hTextEl, $("quota5hPct"), data.used_5h, data.limit_5h, data.pct_5h);
+    showUsageFigures(quotaWeekBarEl, quotaWeekTextEl, $("quotaWeekPct"), data.used_week, data.limit_week, data.pct_week);
+    checkUsageAlert("5h", tr("hours5"), data.pct_5h);
+    checkUsageAlert("week", tr("days7"), data.pct_week);
+
+    // Role ពី Server (មិនមែនពី Frontend) — មានតែ Admin ទេដែលទាញទិន្នន័យ USD
+    currentRole = data.role === "admin" ? "admin" : "customer";
+    $("adminBox").classList.toggle("hidden", currentRole !== "admin");
+    if (currentRole === "admin") loadAdminCost();
   } catch (err) {
     console.warn("Could not load quota:", err);
   }
 }
+
+// ===== Admin ប៉ុណ្ណោះ៖ ចំណាយ USD, សន្សំ Cache, ពិដានប្រចាំថ្ងៃ, Master keys =====
+const usd = (n) => `$${Number(n || 0).toFixed(2)}`;
+
+function renderAdminCost(d) {
+  $("adminSpent").textContent = usd(d.spent_usd);
+  $("adminSaved").textContent = usd(d.saved_usd);
+  const pct = d.daily_cap_usd ? Math.min(100, Math.round((d.spent_usd / d.daily_cap_usd) * 100)) : 0;
+  const bar = $("adminCapBar");
+  bar.style.width = `${pct}%`;
+  bar.classList.toggle("warn", pct >= 70 && pct < 90);
+  bar.classList.toggle("danger", pct >= 90);
+  $("adminCapInput").value = d.daily_cap_usd || "";
+  $("adminCapMsg").textContent = d.cap_reached ? "⏸ ដល់ពិដានហើយ — ម៉ាស៊ីនបង់ប្រាក់ត្រូវបានផ្អាកដល់ថ្ងៃស្អែក (Cache នៅតែប្រើបាន)។" : "";
+  const label = { gemini: "Gemini", google: "Google TTS", modal: "Modal/VoxCPM" };
+  $("adminMasterKeys").textContent = "Master keys: " + Object.entries(d.master_keys || {})
+    .map(([k, v]) => `${label[k] || k} ${v.configured ? v.masked : "—"}`).join(" · ") + " (កែក្នុង backend/.env)";
+}
+
+async function loadAdminCost() {
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/cost`, { headers: await authHeaders() });
+    if (res.ok) renderAdminCost(await res.json());
+  } catch (err) {
+    console.warn("Could not load admin cost:", err);
+  }
+}
+
+$("refreshAdminBtn").addEventListener("click", loadAdminCost);
+$("adminCapSave").addEventListener("click", async () => {
+  const value = Number($("adminCapInput").value) || 0;
+  const res = await fetch(`${API_BASE}/api/admin/cost/cap`, {
+    method: "PUT",
+    headers: await authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ daily_cap_usd: value }),
+  });
+  if (res.ok) renderAdminCost(await res.json());
+  else $("adminCapMsg").textContent = await readErrorMessage(res);
+});
+
+// ===== AI Agent & Developer API (Admin + Customer) =====
+const apiKeyList = $("apiKeyList");
+const apiKeyMsg = $("apiKeyMsg");
+
+function copyText(text, okMessage) {
+  const done = () => showToast(okMessage, "info", 3000);
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).then(done, () => showToast("ចម្លងមិនបាន សូមជ្រើសរើសអត្ថបទដោយដៃ។", "warn"));
+  } else {
+    showToast("Browser មិនគាំទ្រការចម្លង។", "warn");
+  }
+}
+
+async function refreshApiKeys() {
+  apiKeyMsg.textContent = "";
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/api/v1/keys`, { headers: await authHeaders() });
+  } catch (_) {
+    apiKeyMsg.textContent = "មិនអាចភ្ជាប់ទៅ Server បានទេ។";
+    return;
+  }
+  const needLogin = res.status === 401;
+  $("apiSignInNote").classList.toggle("hidden", !needLogin);
+  $("apiKeyCreate").disabled = $("apiKeyName").disabled = needLogin;
+  apiKeyList.replaceChildren();
+  if (!res.ok) return;
+  const { keys } = await res.json();
+  keys.forEach((k) => {
+    const li = document.createElement("li");
+    const info = document.createElement("span");
+    const name = document.createElement("span");
+    name.className = "key-name";
+    name.textContent = k.name;
+    const hint = document.createElement("span");
+    hint.className = "key-hint";
+    hint.textContent = ` ${k.hint}`;
+    info.append(name, hint);
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "link-btn danger";
+    del.textContent = "លុប";
+    del.addEventListener("click", async () => {
+      if (!confirm(`លុប Key «${k.name}»? កម្មវិធីដែលប្រើវានឹងឈប់ដំណើរការភ្លាមៗ។`)) return;
+      const r = await fetch(`${API_BASE}/api/v1/keys/${encodeURIComponent(k.id)}`, {
+        method: "DELETE", headers: await authHeaders(),
+      });
+      if (!r.ok) apiKeyMsg.textContent = await readErrorMessage(r);
+      refreshApiKeys();
+    });
+    li.append(info, del);
+    apiKeyList.appendChild(li);
+  });
+}
+
+$("apiKeyCreate").addEventListener("click", async () => {
+  const res = await fetch(`${API_BASE}/api/v1/keys`, {
+    method: "POST",
+    headers: await authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ name: $("apiKeyName").value.trim() }),
+  });
+  if (!res.ok) {
+    apiKeyMsg.textContent = await readErrorMessage(res);
+    return;
+  }
+  const created = await res.json();
+  $("apiNewKeyValue").value = created.token;
+  $("apiNewKey").classList.remove("hidden");
+  $("apiKeyName").value = "";
+  refreshApiKeys();
+});
+
+$("apiNewKeyCopy").addEventListener("click", () => copyText($("apiNewKeyValue").value, "ចម្លង API Key រួចហើយ។"));
+
+// ការណែនាំសម្រាប់ AI Agent — Key ជាអក្សរគំរូ មិនដែលបញ្ចូល Key ពិតទេ
+function agentsMarkdown() {
+  return `# AGENTS.md — Khmer TTS Studio voiceover API
+
+Use this service to turn a Khmer (math) script into voiceover audio and a video-editor-ready pack.
+
+- Base URL: ${API_BASE}
+- OpenAPI 3.1 spec: ${API_BASE}/openapi.json  (import this into ChatGPT Actions / Codex / Cursor)
+- Auth: \`Authorization: Bearer $KTTS_API_KEY\` (a \`ktts_live_...\` key; create one in the app: Settings → AI Agent & Developer API)
+- NEVER commit the key or print it in logs. Read it from the environment variable KTTS_API_KEY.
+
+## Render a pack (one call)
+
+\`\`\`bash
+curl -sS -X POST ${API_BASE}/api/v1/render-pack \\
+  -H "Authorization: Bearer $KTTS_API_KEY" -H "Content-Type: application/json" \\
+  -d '{"script": "សួស្តីប្អូនៗ។ ថ្ងៃនេះយើងរៀន $x^2+3=7$។", "engine": "standard", "voice": "female"}' \\
+  -o khmer_render_pack.zip && unzip -o khmer_render_pack.zip -d pack
+\`\`\`
+
+Body: either \`script\` (auto-split, ≤ 20,000 chars, optional \`max_chars\`) or \`chunks\` (array of strings, one MP3 each).
+Optional: \`voice\` (male|female), \`rate\` (e.g. "-5%"), \`engine\` (standard|google|gemini|voxcpm), \`studio\` (bool).
+Keep math inside \`$...$\`; the server reads it aloud in Khmer.
+
+The ZIP contains:
+- \`chunks/01.mp3, 02.mp3, ...\` — one clip per chunk
+- \`full_voiceover.mp3\` — all chunks joined with 450 ms gaps
+- \`subtitles.srt\` — timed to full_voiceover.mp3
+- \`manifest.json\` — per chunk: \`file\`, \`text\`, \`file_duration_ms\` (exact clip length), \`start_ms\`/\`end_ms\` (position in full_voiceover.mp3)
+
+## Build an OpenShot / OpenFilm timeline
+
+1. Read \`pack/manifest.json\`.
+2. Add \`pack/full_voiceover.mp3\` on the audio track at 0 ms for a single clip, or place each \`chunks/NN.mp3\` on the track at \`start_ms\` with length \`file_duration_ms\` to sync visuals per chunk.
+3. Import \`pack/subtitles.srt\` as captions.
+4. Cut a visual scene for each chunk using \`duration_ms\`; re-render only the chunks whose text changed (identical requests are served from cache instantly).
+
+## Other endpoints
+
+- \`POST /api/script/split\` — split a long script ({"text": "...", "mode": "fast"}), free in fast mode.
+- \`POST /api/tts\` — one text → MP3. \`POST /api/tts/batch\` — many chunks → JSON with base64 MP3s.
+- \`GET /api/v1/usage\` — your rolling 5-hour and weekly character usage (check before big jobs).
+
+## Limits and errors
+
+- Usage is deducted from your own 5-hour and weekly quota. 429 = quota used up → wait or use engine "standard".
+- 401 = bad/revoked key. 403 = key lacks the scope. 503 = engine temporarily unavailable (retry after the Retry-After seconds).
+- Transient GPU/timeouts are already retried twice server-side.
+`;
+}
+$("copyAgentsBtn").addEventListener("click", () => copyText(agentsMarkdown(), "ចម្លង AGENTS.md រួចហើយ — បិទភ្ជាប់ទៅ Claude Code / Codex / Cursor។"));
 
 // ===== Google Sign-In (Firebase Auth, ផ្ទុកពេលត្រូវការ ដើម្បីកុំឲ្យប៉ះពាល់មុខងារដើម) =====
 async function initAuth() {
@@ -1035,6 +1277,7 @@ async function initAuth() {
     ]);
     const { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = authMod;
     const auth = getAuth(initializeApp(FIREBASE_CONFIG));
+    getAuthToken = async () => (auth.currentUser ? auth.currentUser.getIdToken() : null);
 
     signInBtn.addEventListener("click", async () => {
       try {
@@ -1759,7 +2002,7 @@ async function generateChunk(chunk, settings) {
   try {
     const res = await fetch(API_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ text, ...settings }),
     });
     if (!res.ok) {
@@ -1851,11 +2094,10 @@ stopBatchBtn.addEventListener("click", () => {
   batchStatus.textContent = "នឹងឈប់បន្ទាប់ពីកំណាត់ដែលកំពុងបង្កើតរួចរាល់…";
 });
 
-zipBtn.addEventListener("click", async () => {
-  if (!window.JSZip) {
-    batchStatus.textContent = "មិនអាចផ្ទុក JSZip បានទេ — សូមពិនិត្យអ៊ីនធឺណិត រួច Refresh។";
-    return;
-  }
+// ទាញយកទាំងអស់ (.zip)៖ Server បង្កើត chunks/NN.mp3 + full_voiceover.mp3 + subtitles.srt + manifest.json
+// (មិនបង្កើតសំឡេងម្តងទៀត គ្មានកាត់កូតា) — បើ Server មិនអាចធ្វើបាន ប្រើ JSZip ក្នុង Browser ជំនួស
+async function clientSideZip() {
+  if (!window.JSZip) throw new Error("មិនអាចផ្ទុក JSZip បានទេ — សូមពិនិត្យអ៊ីនធឺណិត រួច Refresh។");
   const zip = new JSZip();
   const width = Math.max(2, String(chunks.length).length);
   let count = 0;
@@ -1865,9 +2107,40 @@ zipBtn.addEventListener("click", async () => {
     zip.file(`chunk_${String(i + 1).padStart(width, "0")}.mp3`, c.blob);
     count++;
   });
-  if (!count) return;
   triggerDownload(await zip.generateAsync({ type: "blob" }), "khmer_tts_batch.zip");
-  batchStatus.textContent = `បានទាញយក ${count} / ${chunks.length} កំណាត់។`;
+  return count;
+}
+
+zipBtn.addEventListener("click", async () => {
+  const ready = chunks.filter((c) => c.status === "ready");
+  if (!ready.length || exporting) return;
+  const form = new FormData();
+  ready.forEach((c, i) => form.append("files", c.blob, `chunk_${i + 1}.mp3`));
+  form.append("texts", JSON.stringify(ready.map((c) => c.spokenText)));
+
+  exporting = true;
+  updateBatchControls();
+  batchStatus.textContent = "កំពុងរៀបចំ .zip…";
+  try {
+    const res = await fetch(`${API_BASE}/api/tts/batch/zip`, {
+      method: "POST", headers: await authHeaders(), body: form,
+    });
+    if (!res.ok) throw new Error(await readErrorMessage(res));
+    triggerDownload(await res.blob(), "khmer_tts_pack.zip");
+    const missing = chunks.length - ready.length;
+    batchStatus.textContent = `បានទាញយក .zip (${ready.length} / ${chunks.length} កំណាត់)` +
+      (missing ? ` — ⚠️ ខ្វះ ${missing} កំណាត់ដែលមិនទាន់មានសំឡេង។` : "។");
+  } catch (err) {
+    try {
+      const count = await clientSideZip();
+      batchStatus.textContent = `Server រៀបចំ .zip មិនបាន (${err.message}) — បានទាញយកតែ MP3 ${count} / ${chunks.length} កំណាត់។`;
+    } catch (fallbackErr) {
+      batchStatus.textContent = `កំហុស៖ ${fallbackErr.message}`;
+    }
+  } finally {
+    exporting = false;
+    updateBatchControls();
+  }
 });
 
 // MP3 បញ្ចូលគ្នា ឬចំណងជើងរង .srt — Backend គណនាពេលវេលាពីសំឡេងដដែល ដូច្នេះត្រូវគ្នាជានិច្ច

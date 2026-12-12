@@ -1,17 +1,22 @@
 import asyncio
 import base64
 import json
+import os
 import re
 import shutil
 import uuid
 from pathlib import Path
 from typing import List, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
+from fastapi.security import HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+import api_keys
+import costs
+from api_keys import Identity
 from audio_post import ffmpeg_available
 from quota import check_quota, log_usage
 from rate_limit import check_script_rate_limit
@@ -21,13 +26,50 @@ from text_processor import normalize_keeping_pause_tags
 from tts_engine import (
     DEFAULT_PITCH,
     DEFAULT_RATE,
+    TTSUpstreamError,
+    build_render_pack,
     build_srt,
+    is_cached,
     merge_chunks,
     merged_mp3,
-    synthesize_khmer_speech,
+    synthesize_cached,
 )
 
-app = FastAPI(title="Khmer TTS Studio API")
+PUBLIC_API_URL = os.getenv("PUBLIC_API_URL", "https://khmer-tts-studio.onrender.com")
+
+app = FastAPI(
+    title="Khmer TTS Studio API",
+    version="1.5.0",
+    description=(
+        "Khmer text-to-speech for math teaching. Authenticate with `Authorization: Bearer ktts_live_...` "
+        "(create a key in the web app: Settings → AI Agent & Developer API). "
+        "Typical agent flow: `POST /api/v1/render-pack` with a `script` (or `chunks`) → download a .zip "
+        "containing `chunks/NN.mp3`, `full_voiceover.mp3`, `subtitles.srt` and `manifest.json` "
+        "(exact per-chunk millisecond durations) for OpenShot / OpenFilm timelines. "
+        "Usage is limited by rolling 5-hour and weekly character quotas; check `GET /api/v1/usage`."
+    ),
+    servers=[{"url": PUBLIC_API_URL}],
+)
+
+bearer_scheme = HTTPBearer(
+    auto_error=False, scheme_name="ApiKeyBearer", bearerFormat="ktts_live_...",
+    description="Developer / AI-agent API key, e.g. `ktts_live_...`. Create one in Settings → AI Agent & Developer API.",
+)
+
+
+def current_identity(request: Request, _credentials=Depends(bearer_scheme)) -> Identity:
+    """អត្តសញ្ញាណពី Authorization (API Key ឬ Firebase ID token) — បើគ្មាន = អនាមិក"""
+    return api_keys.get_identity(request)
+
+
+def admin_identity(identity: Identity = Depends(current_identity)) -> Identity:
+    if not identity.is_admin:
+        raise HTTPException(status_code=403, detail="សម្រាប់ Admin ប៉ុណ្ណោះ។")
+    return identity
+
+
+def key_manager_identity(request: Request, _credentials=Depends(bearer_scheme)) -> Identity:
+    return api_keys.require_key_manager(request)
 
 app.add_middleware(
     CORSMiddleware,
@@ -289,23 +331,59 @@ def decode_reference_wav(data: Optional[str]) -> Optional[bytes]:
     return wav
 
 
-@app.post("/api/tts")
-async def generate_tts(req: TTSRequest):
-    char_count = len(req.text)
-    prompt_wav = decode_reference_wav(req.prompt_wav_b64) if req.engine == "voxcpm" else None
+# ===== ការគិតកូតា + ពិដានចំណាយ + Cache (ប្រើរួមដោយ /api/tts, /batch, /render-pack) =====
+CAP_MESSAGE = "សេវាសំឡេងពិសេសបានផ្អាកបណ្តោះអាសន្នថ្ងៃនេះ។ សូមប្រើម៉ាស៊ីនស្តង់ដារ (Edge) ឬព្យាយាមម្តងទៀតថ្ងៃស្អែក។"
+MAX_PACK_CHARS = 20000
 
-    allowed, quota_info = check_quota(req.uid, req.engine, char_count)
+
+def enforce_limits(identity: Identity, engine: str, chars: int) -> None:
+    """429 បើអស់កូតា 5 ម៉ោង/សប្តាហ៍ | 503 បើ Admin កំណត់ពិដានចំណាយប្រចាំថ្ងៃហើយដល់ (សារគ្មានតួលេខ $)"""
+    allowed, quota_info = check_quota(identity.uid, engine, chars)
     if not allowed:
         raise HTTPException(status_code=429, detail=quota_info)
+    if costs.is_paid_upstream(engine) and costs.cap_reached():
+        raise HTTPException(status_code=503, detail=CAP_MESSAGE)
+
+
+async def billed_synthesize(identity: Identity, text: str, engine: str, **kw):
+    """Cache hit → ភ្លាមៗ គ្មានកូតា គ្មានចំណាយ | Cache miss → ពិនិត្យកូតា/ពិដាន → upstream → កត់ត្រា"""
+    chars = len(text)
+    if not is_cached(text, engine=engine, **kw):
+        enforce_limits(identity, engine, chars)
+    audio, hit = await synthesize_cached(text, engine=engine, **kw)
+    if hit:
+        costs.record("saved", engine, chars)
+    else:
+        log_usage(identity.uid, engine, chars)
+        costs.record("spend", engine, chars)
+    return audio, hit
+
+
+def http_error(e: Exception) -> HTTPException:
+    if isinstance(e, HTTPException):
+        return e
+    if isinstance(e, ValueError):
+        return HTTPException(status_code=400, detail=str(e))
+    if isinstance(e, TTSUpstreamError):
+        return HTTPException(status_code=503, detail=str(e), headers={"Retry-After": "30"})
+    return HTTPException(status_code=500, detail=f"បំប្លែងសំឡេងបរាជ័យ៖ {str(e)}")
+
+
+@app.post("/api/tts", tags=["tts"], summary="Synthesize one text to an MP3")
+async def generate_tts(req: TTSRequest, identity: Identity = Depends(current_identity)):
+    """Returns `audio/mpeg`. Identical requests are served from a cache (no quota, no upstream cost)."""
+    api_keys.require_scope(identity, "tts")
+    if not identity.verified:
+        identity = Identity(req.uid, identity.role, identity.via)  # uid ពី body (មិនទាន់ផ្ទៀងផ្ទាត់)
+    prompt_wav = decode_reference_wav(req.prompt_wav_b64) if req.engine == "voxcpm" else None
 
     try:
-        audio_bytes = await synthesize_khmer_speech(
-            text=req.text,
+        audio_bytes, hit = await billed_synthesize(
+            identity, req.text, req.engine,
             voice_key=req.voice,
             rate=req.rate,
             pitch=req.pitch,
             studio=req.studio,
-            engine=req.engine,
             clone_voice_id=req.clone_voice_id,
             cfg_value=req.cfg_value,
             voice_style=req.voice_style,
@@ -315,20 +393,264 @@ async def generate_tts(req: TTSRequest):
             prompt_wav=prompt_wav,
             prompt_text=req.prompt_text,
         )
-
-        log_usage(req.uid, req.engine, char_count)
-
         return Response(
             content=audio_bytes,
             media_type="audio/mpeg",
-            headers={"Content-Disposition": 'inline; filename="khmer_tts.mp3"'},
+            headers={"Content-Disposition": 'inline; filename="khmer_tts.mp3"', "X-Cache": "HIT" if hit else "MISS"},
         )
-    except HTTPException:
+    except Exception as e:
+        raise http_error(e)
+
+
+# ===== Batch / Render Pack =====
+class BatchRequest(BaseModel):
+    """Provide EITHER `chunks` (already split) OR `script` (auto-split by punctuation)."""
+    chunks: Optional[List[str]] = Field(
+        default=None, max_length=MAX_MERGE_CHUNKS,
+        description="Ordered list of text chunks, each rendered to one MP3.",
+    )
+    script: Optional[str] = Field(default=None, max_length=MAX_PACK_CHARS, description="Long script, split automatically.")
+    max_chars: int = Field(default=200, ge=50, le=1000, description="Target chunk length when `script` is used.")
+    voice: str = Field(default="female", pattern="^(male|female)$")
+    rate: str = Field(default=DEFAULT_RATE, description="Speed, e.g. '-5%'.")
+    pitch: str = Field(default=DEFAULT_PITCH)
+    engine: str = Field(default="standard", pattern="^(standard|google|gemini|voxcpm)$")
+    studio: bool = Field(default=True)
+    style_prompt: Optional[str] = Field(default=None, max_length=200, description="Gemini only.")
+    cfg_value: float = Field(default=2.0, ge=1.0, le=3.0)
+    clone_voice_id: Optional[str] = Field(default=None)
+    voice_style: Optional[str] = Field(default=None, pattern="^narrator$")
+    colab_url: Optional[str] = Field(default=None, max_length=200)
+    custom_rules: List[PronunciationRule] = Field(default_factory=list, max_length=100)
+
+
+def _batch_texts(req: BatchRequest) -> List[str]:
+    if bool(req.chunks) == bool(req.script):
+        raise HTTPException(status_code=400, detail="សូមផ្តល់ `chunks` ឬ `script` តែមួយប៉ុណ្ណោះ។")
+    texts = [c.strip() for c in req.chunks] if req.chunks else prepare_script(
+        req.script, mode="fast", max_chars=req.max_chars
+    )["chunks"]
+    texts = [t for t in texts if t]
+    if not texts:
+        raise HTTPException(status_code=400, detail="អត្ថបទមិនអាចទទេបានទេ។")
+    if any(len(t) > 5000 for t in texts) or sum(len(t) for t in texts) > MAX_PACK_CHARS:
+        raise HTTPException(status_code=400, detail=f"អត្ថបទវែងពេក (សរុបអតិបរមា {MAX_PACK_CHARS:,} តួអក្សរ)។")
+    return texts
+
+
+async def synthesize_batch(identity: Identity, req: BatchRequest, texts: List[str]):
+    """បង្កើតគ្រប់កំណាត់ (ស្របគ្នា ≤3) ត្រឡប់ [(audio, cached)] តាមលំដាប់ដើម"""
+    kw = dict(
+        voice_key=req.voice, rate=req.rate, pitch=req.pitch, studio=req.studio,
+        clone_voice_id=req.clone_voice_id, cfg_value=req.cfg_value, voice_style=req.voice_style,
+        remote_url=await resolve_remote_url(req.colab_url), style_prompt=req.style_prompt,
+        custom_rules=[(r.find, r.replace) for r in req.custom_rules],
+    )
+    # ពិនិត្យសរុបមុនចាប់ផ្តើម ដើម្បីកុំចំណាយលុយហើយបរាជ័យពាក់កណ្តាលផ្លូវ (តែកំណាត់ដែលមិនទាន់មាន cache)
+    uncached = sum(len(t) for t in texts if not is_cached(t, engine=req.engine, **kw))
+    if uncached:
+        enforce_limits(identity, req.engine, uncached)
+
+    semaphore = asyncio.Semaphore(1 if req.engine == "gemini" else 3)  # Gemini free tier ~3 req/នាទី
+
+    async def one(text: str):
+        async with semaphore:
+            return await billed_synthesize(identity, text, req.engine, **kw)
+
+    tasks = [asyncio.ensure_future(one(t)) for t in texts]
+    try:
+        return await asyncio.gather(*tasks)
+    except BaseException:
+        for t in tasks:
+            t.cancel()
         raise
-    except ValueError as e:
+
+
+@app.post(
+    "/api/tts/batch", tags=["tts"], summary="Synthesize many chunks (JSON, base64 MP3 each)",
+)
+async def tts_batch(req: BatchRequest, identity: Identity = Depends(current_identity)):
+    """Returns `{chunks: [{index, text, audio_base64, cached}], cached_count}`. Use `/api/v1/render-pack` for a ready .zip."""
+    api_keys.require_scope(identity, "tts")
+    texts = _batch_texts(req)
+    try:
+        results = await synthesize_batch(identity, req, texts)
+    except Exception as e:
+        raise http_error(e)
+    return {
+        "chunks": [
+            {"index": i + 1, "text": t, "audio_base64": base64.b64encode(a).decode("ascii"), "cached": hit}
+            for i, (t, (a, hit)) in enumerate(zip(texts, results))
+        ],
+        "cached_count": sum(1 for _, hit in results if hit),
+    }
+
+
+ZIP_RESPONSE = {
+    200: {
+        "description": "ZIP: chunks/01.mp3…, full_voiceover.mp3, subtitles.srt, manifest.json (per-chunk durations in ms).",
+        "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}},
+    }
+}
+
+
+@app.post(
+    "/api/v1/render-pack", tags=["agents"], operation_id="renderPack", responses=ZIP_RESPONSE,
+    summary="Render a Khmer voiceover pack (.zip) for video timelines",
+)
+async def render_pack(req: BatchRequest, identity: Identity = Depends(current_identity)):
+    """Render `script` (or `chunks`) to Khmer speech and return a .zip with `chunks/01.mp3`…,
+    `full_voiceover.mp3`, `subtitles.srt` and `manifest.json`. In the manifest, each chunk has
+    `file_duration_ms` (exact length of its MP3, for placing clips on an OpenShot/OpenFilm track),
+    and `start_ms`/`end_ms` (position inside `full_voiceover.mp3` / the .srt)."""
+    api_keys.require_scope(identity, "render")
+    if not ffmpeg_available():
+        raise HTTPException(status_code=500, detail="រកមិនឃើញ FFmpeg នៅលើម៉ាស៊ីន Server ទេ។")
+    texts = _batch_texts(req)
+    try:
+        results = await synthesize_batch(identity, req, texts)
+        pack = await build_render_pack(
+            [a for a, _ in results], texts,
+            {"engine": req.engine, "voice": req.voice, "cached_chunks": sum(1 for _, h in results if h)},
+        )
+    except RuntimeError as e:
+        if isinstance(e, TTSUpstreamError):
+            raise http_error(e)
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"បំប្លែងសំឡេងបរាជ័យ៖ {str(e)}")
+        raise http_error(e)
+    return Response(
+        content=pack, media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="khmer_render_pack.zip"'},
+    )
+
+
+@app.post(
+    "/api/tts/batch/zip", tags=["tts"], responses=ZIP_RESPONSE,
+    summary="Package already-generated chunk MP3s into one .zip",
+)
+async def batch_zip(
+    files: List[UploadFile] = File(..., description="Chunk MP3s in order."),
+    texts: str = Form(..., description="JSON array of the text of each file, same order."),
+    identity: Identity = Depends(current_identity),
+):
+    """No synthesis (no quota or cost): packs MP3s you already have into the same .zip layout as `/api/v1/render-pack`."""
+    api_keys.require_scope(identity, "render")
+    try:
+        captions = json.loads(texts)
+        valid = isinstance(captions, list) and all(isinstance(t, str) for t in captions)
+    except ValueError:
+        valid = False
+    if not valid or len(captions) != len(files) or not files:
+        raise HTTPException(status_code=400, detail="ចំនួនអត្ថបទមិនត្រូវនឹងចំនួនសំឡេង។")
+    if len(files) > MAX_MERGE_CHUNKS:
+        raise HTTPException(status_code=400, detail=f"កំណាត់ច្រើនពេក (អតិបរមា {MAX_MERGE_CHUNKS})។")
+    if not ffmpeg_available():
+        raise HTTPException(status_code=500, detail="រកមិនឃើញ FFmpeg នៅលើម៉ាស៊ីន Server ទេ។")
+    clips, total = [], 0
+    for upload in files:
+        data = await upload.read()
+        total += len(data)
+        if not data:
+            raise HTTPException(status_code=400, detail="ឯកសារសំឡេងទទេ មិនអាចប្រើបានទេ។")
+        if total > MAX_MERGE_BYTES:
+            raise HTTPException(status_code=400, detail="សំឡេងសរុបធំពេក (អតិបរមា 80MB)។")
+        clips.append(data)
+    try:
+        pack = await build_render_pack(clips, captions)
+    except RuntimeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return Response(
+        content=pack, media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="khmer_tts_pack.zip"'},
+    )
+
+
+@app.post("/api/script/split", tags=["agents"], summary="Split a long script into speakable chunks")
+def split_script(req: ScriptPrepareRequest, request: Request, identity: Identity = Depends(current_identity)):
+    """`mode="fast"` (default for agents) is rule-based and free. `mode="ai"` uses Gemini and counts against the quota."""
+    api_keys.require_scope(identity, "script")
+    use_ai = req.mode == "ai" and bool(os.getenv("GEMINI_API_KEY"))
+    if use_ai:
+        enforce_limits(identity, "gemini", len(req.text))
+        check_script_rate_limit(request)
+    result = prepare_script(req.text, req.persona, req.custom_instruction, req.max_chars, req.mode)
+    if not result["chunks"]:
+        raise HTTPException(status_code=400, detail="អត្ថបទមិនអាចទទេបានទេ។")
+    if result["mode"] == "gemini":
+        log_usage(identity.uid, "gemini", len(req.text))
+        costs.record("spend", "gemini", len(req.text))
+    return result
+
+
+# ===== Usage (Admin + Customer ដូចគ្នា — គ្មាន USD) =====
+def _pct(used: int, limit: Optional[int]) -> Optional[int]:
+    return None if not limit else min(100, int(used * 100 / limit))
+
+
+@app.get("/api/v1/usage", tags=["agents"], summary="Rolling 5-hour and weekly character usage")
+def get_usage(identity: Identity = Depends(current_identity)):
+    """Never includes money amounts. `pct_*` is null when the plan is unlimited."""
+    _, q = check_quota(identity.uid, "gemini", 0)
+    unlimited = bool(q.get("unlimited"))
+    used_5h, used_week = q.get("used_5h", 0), q.get("used_week", 0)
+    pct_5h, pct_week = _pct(used_5h, q.get("limit_5h")), _pct(used_week, q.get("limit_week"))
+    return {
+        "plan": q.get("plan", "admin" if identity.is_admin else "free"),
+        "role": identity.role,
+        "unlimited": unlimited,
+        "used_5h": used_5h, "limit_5h": q.get("limit_5h"), "pct_5h": pct_5h,
+        "used_week": used_week, "limit_week": q.get("limit_week"), "pct_week": pct_week,
+        "source": q.get("source", "firestore"),
+        "thresholds": [50, 75, 95],
+    }
+
+
+@app.get("/api/v1/me", tags=["agents"], summary="Who am I (uid, role, key scopes)")
+def whoami(identity: Identity = Depends(current_identity)):
+    return {"uid": identity.uid, "role": identity.role, "via": identity.via, "scopes": identity.scopes}
+
+
+# ===== API Key របស់ខ្លួនឯង (Admin និង Customer ដូចគ្នា) =====
+class KeyCreateRequest(BaseModel):
+    name: str = Field(default="", max_length=60)
+    scopes: List[str] = Field(default_factory=lambda: list(api_keys.ALL_SCOPES))
+
+
+@app.post("/api/v1/keys", tags=["keys"], summary="Create your own API key (shown once)")
+def create_api_key(req: KeyCreateRequest, identity: Identity = Depends(key_manager_identity)):
+    try:
+        return api_keys.create_key(identity.uid, req.name, req.scopes)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/v1/keys", tags=["keys"], summary="List your active API keys (masked)")
+def list_api_keys(identity: Identity = Depends(key_manager_identity)):
+    return {"keys": api_keys.list_keys(identity.uid), "max_keys": api_keys.MAX_KEYS_PER_USER}
+
+
+@app.delete("/api/v1/keys/{key_id}", tags=["keys"], summary="Revoke one of your API keys")
+def revoke_api_key(key_id: str, identity: Identity = Depends(key_manager_identity)):
+    if not api_keys.revoke_key(identity.uid, key_id):
+        raise HTTPException(status_code=404, detail="រកមិនឃើញ Key នេះទេ។")
+    return {"revoked": key_id}
+
+
+# ===== Admin ប៉ុណ្ណោះ — ចំណាយ USD, សន្សំ Cache, ពិដានប្រចាំថ្ងៃ, Master keys =====
+class CapRequest(BaseModel):
+    daily_cap_usd: Optional[float] = Field(default=None, ge=0, le=100000, description="0 ឬ null = គ្មានពិដាន")
+
+
+@app.get("/api/admin/cost", tags=["admin"], include_in_schema=False)
+def admin_cost(_: Identity = Depends(admin_identity)):
+    return {**costs.summary(), "master_keys": costs.master_keys_status()}
+
+
+@app.put("/api/admin/cost/cap", tags=["admin"], include_in_schema=False)
+def admin_set_cap(req: CapRequest, _: Identity = Depends(admin_identity)):
+    costs.set_daily_cap(req.daily_cap_usd)
+    return costs.summary()
 
 
 # ផ្តល់ឯកសារ Frontend (app.js, style.css) — ដាក់ចុងក្រោយ ដើម្បីកុំបាំង /api/*
