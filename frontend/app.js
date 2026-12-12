@@ -98,6 +98,25 @@ const I18N = {
   "chunk.error": ["បរាជ័យ", "Error"],
   regen: ["បង្កើតឡើងវិញ", "Re-generate"],
   chunkText: ["អត្ថបទកំណាត់", "Chunk text"],
+  autoNorm: ["បំប្លែងអក្សរសម្រាប់អាន (Auto-Normalize)", "Auto-Normalize for reading"],
+  autoNormHint: ["លេខ ដុល្លារ % កាលបរិច្ឆេទ ឯកតា → ពាក្យខ្មែរ", "Numbers, $, %, dates, units → Khmer words"],
+  autoNormPreview: ["អត្ថបទដែលបានបំប្លែង (មើលជាមុន)", "Normalized text (preview)"],
+  autoNormApply: ["ប្រើអត្ថបទនេះជំនួស", "Replace my text with this"],
+  autoNormUndo: ["ត្រឡប់ទៅដើមវិញ", "Undo"],
+  speakers: ["អ្នកនិយាយ (Speakers)", "Speakers"],
+  speakersTip: ["កំណត់សំឡេងសម្រាប់ [គ្រូ]: / [សិស្ស]: …", "Assign a voice to [Teacher]: / [Student]: …"],
+  speakerHint: ["សរសេរ [គ្រូ]: … ឬ [Speaker A]: … នៅដើមបន្ទាត់ក្នុងស្គ្រីប។ កំណត់សំឡេង និងស្ទីលសម្រាប់តួអង្គនីមួយៗ ហើយ «កាត់រហ័ស» និង «បង្កើតសំឡេងទាំងអស់» នឹងប្រើវាស្វ័យប្រវត្តិ។", "Write [Teacher]: … or [Speaker A]: … at the start of a line. Give each character a voice and style; Fast Split and Generate All use them automatically."],
+  speakerEmpty: ["មិនទាន់រកឃើញស្លាកអ្នកនិយាយក្នុងស្គ្រីបទេ។ ឧ. [គ្រូ]: សួស្តីសិស្សៗ។", "No speaker tags found in the script yet. e.g. [Teacher]: Hello class."],
+  speakerStyleNote: ["ស្ទីលប្រើបានតែជាមួយម៉ាស៊ីន Gemini។ ទទេ = ប្រើស្ទីលទូទៅ។", "Style works with the Gemini engine only. Empty = use the global style."],
+  speakerDefault: ["សំឡេងលំនាំដើម (តាមការកំណត់ទូទៅ)", "Default voice (global setting)"],
+  speakerStylePlaceholder: ["ស្ទីល (ឧ. និយាយរួសរាយ)", "Style (e.g. speak cheerfully)"],
+  masterTitle: ["Studio Mastering & BGM", "Studio Mastering & BGM"],
+  trimSilence: ["កាត់ភាពស្ងាត់លើស (Auto-Trim)", "Auto-Trim silence"],
+  trimSilenceSub: ["ដើម/ចុងរាល់កំណាត់", "start/end of each chunk"],
+  loudNorm: ["កម្រិតឮស្មើគ្នា (Auto Loudness)", "Auto Loudness"],
+  bgm: ["តន្ត្រីផ្ទៃខាងក្រោយ (BGM) — MP3 / WAV", "Background music (BGM) — MP3 / WAV"],
+  bgmVolume: ["កម្រិតសំឡេង BGM", "BGM volume"],
+  masterHint: ["កាត់ភាពស្ងាត់ និង -14 LUFS ប្រើលើកំណាត់ដែលបង្កើតថ្មី។ BGM លាយក្នុង MP3 រួម និង full_voiceover.mp3 ក្នុង .zip ហើយរសាត់បាត់ ២ វិនាទីចុង។", "Auto-Trim and -14 LUFS apply to newly generated chunks. BGM is mixed into the merged MP3 and the .zip's full_voiceover.mp3, fading out over the last 2 seconds."],
   historyHint: ["សំឡេង ២៥ ចុងក្រោយ រក្សាទុកក្នុង Browser នេះប៉ុណ្ណោះ។", "The last 25 clips are stored in this browser only."],
   cloneTitle: ["បង្កើតសំឡេងគំរូថ្មី", "New reference voice"],
   cloneHint: ["ថតសំឡេង ឬផ្ទុកឯកសារ ៥–១៥ វិនាទី ក្នុងកន្លែងស្ងាត់ មានអ្នកនិយាយតែម្នាក់។", "Record or upload 5–15 seconds of one speaker in a quiet place."],
@@ -485,6 +504,76 @@ normalizeBtn.addEventListener("click", async () => {
   }
 });
 $("normalizeClose").addEventListener("click", () => $("normalizePanel").classList.add("hidden"));
+
+// ===== Auto-Normalize៖ លេខ ដុល្លារ % កាលបរិច្ឆេទ ឯកតា → ពាក្យខ្មែរ (មើលជាមុន រួចជំនួសក្នុងចុចតែម្តង) =====
+function setupAutoNormalize(host) {
+  host.append($("autoNormTpl").content.cloneNode(true));
+  applyI18n(host);
+  const source = $(host.dataset.source);
+  const max = Number(host.dataset.max);
+  const panel = host.querySelector(".autonorm-panel");
+  const out = host.querySelector(".autonorm-out");
+  const msg = host.querySelector(".autonorm-msg");
+  const apply = host.querySelector(".autonorm-apply");
+  const undo = host.querySelector(".autonorm-undo");
+  const btn = host.querySelector(".autonorm-btn");
+  let normalized = "";
+  let original = null;
+
+  const setSource = (value) => {
+    source.value = value;
+    source.dispatchEvent(new Event("input", { bubbles: true })); // ធ្វើបច្ចុប្បន្នភាពចំនួនតួអក្សរ និងព្រាង
+  };
+
+  btn.addEventListener("click", async () => {
+    const text = source.value;
+    panel.classList.remove("hidden");
+    undo.classList.add("hidden");
+    apply.disabled = true;
+    msg.textContent = "";
+    if (!text.trim()) {
+      out.textContent = "";
+      msg.textContent = "សូមបញ្ចូលអត្ថបទជាមុនសិន។";
+      return;
+    }
+    btn.disabled = true;
+    out.textContent = "កំពុងដំណើរការ…";
+    try {
+      const res = await fetch(`${API_BASE}/api/normalize/auto`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      if (!res.ok) throw new Error(await readErrorMessage(res));
+      const data = await res.json();
+      normalized = data.normalized;
+      out.textContent = normalized;
+      if (!data.changed) msg.textContent = "គ្មានលេខ ឬឯកតាត្រូវបំប្លែងទេ — អត្ថបទរួចរាល់ហើយ។";
+      else if (normalized.length > max) msg.textContent = `⚠️ អត្ថបទបំប្លែងវែងពេក (${normalized.length.toLocaleString()} / ${max.toLocaleString()} តួអក្សរ) — សូមកាត់ស្គ្រីបខ្លីជាងនេះ។`;
+      else apply.disabled = false;
+    } catch (err) {
+      out.textContent = "";
+      msg.textContent = `កំហុស៖ ${err.message}`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  apply.addEventListener("click", () => {
+    original = source.value;
+    setSource(normalized);
+    apply.disabled = true;
+    undo.classList.remove("hidden");
+    msg.textContent = "✅ បានជំនួសអត្ថបទរួចរាល់។";
+  });
+  undo.addEventListener("click", () => {
+    if (original !== null) setSource(original);
+    original = null;
+    undo.classList.add("hidden");
+    msg.textContent = "បានត្រឡប់ទៅអត្ថបទដើម។";
+  });
+  host.querySelector(".autonorm-close").addEventListener("click", () => panel.classList.add("hidden"));
+}
+document.querySelectorAll(".autonorm").forEach(setupAutoNormalize);
 
 // ===== ស្លាយឌើរ =====
 function syncSliderLabels() {
@@ -1863,10 +1952,11 @@ function setChunkStatus(chunk, status, error = "") {
   updateBatchControls();
 }
 
-function buildChunkCard(text, index) {
+function buildChunkCard(text, index, speaker = null) {
   const el = $("chunkTpl").content.firstElementChild.cloneNode(true);
   const chunk = {
     el,
+    speaker,
     textEl: el.querySelector(".chunk-text"),
     audio: el.querySelector(".chunk-audio"),
     waveEl: el.querySelector(".chunk-wave"),
@@ -1878,6 +1968,9 @@ function buildChunkCard(text, index) {
     url: null,
   };
   el.querySelector(".chunk-num").textContent = `#${index + 1}`;
+  const speakerEl = el.querySelector(".chunk-speaker");
+  speakerEl.textContent = speaker || "";
+  speakerEl.classList.toggle("hidden", !speaker);
   applyI18n(el);
   chunk.textEl.value = text;
   // កែអត្ថបទ → សំឡេងចាស់លែងត្រូវគ្នា ត្រូវបង្កើតឡើងវិញ (នៅតែអាចស្តាប់បាន)
@@ -1918,6 +2011,156 @@ function clearChunks() {
   $("chunkList").replaceChildren();
 }
 
+// ===== Multi-Speaker Dialogue — [គ្រូ]: … / [Speaker A]: … =====
+const SPEAKERS_KEY = "khmer_tts_studio_speakers_v1";
+const SPEAKER_TAG = /^[ \t]*\[([^\[\]\n]{1,30})\][ \t]*[:：៖]/gm;
+let speakerMap = loadSpeakerMap(); // { ឈ្មោះ: { voice: "default"|"female"|"male"|"narrator", style } }
+
+function loadSpeakerMap() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SPEAKERS_KEY) || "{}");
+    // prototype ទទេ — ឈ្មោះដូច __proto__ មិនអាចប៉ះ Object.prototype បាន
+    return Object.assign(Object.create(null), saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {});
+  } catch (_) {
+    return Object.create(null);
+  }
+}
+
+function saveSpeakerMap() {
+  try { localStorage.setItem(SPEAKERS_KEY, JSON.stringify(speakerMap)); } catch (_) {}
+}
+
+// ឈ្មោះអ្នកនិយាយតាមលំដាប់ដែលបង្ហាញ (ដូច Backend៖ មិនរាប់ [pause: …] និងស្លាកក្នុងរូបមន្ត)
+function detectSpeakers(text) {
+  const math = [...text.matchAll(new RegExp(MATH_SPAN.source, "g"))].map((m) => [m.index, m.index + m[0].length]);
+  const names = [];
+  for (const m of text.matchAll(SPEAKER_TAG)) {
+    const name = m[1].split(/\s+/).filter(Boolean).join(" ");
+    const start = m.index + m[0].indexOf("[");
+    if (!name || /^pause\b/i.test(name) || math.some(([a, b]) => start > a && start < b)) continue;
+    if (!names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+function updateSpeakerCount() {
+  $("speakerCount").textContent = detectSpeakers(batchInput.value).length;
+}
+batchInput.addEventListener("input", updateSpeakerCount);
+
+// ការកំណត់សំឡេងរបស់តួអង្គ ជំនួសការកំណត់ទូទៅ
+function applySpeaker(settings, name) {
+  const cfg = name && speakerMap[name];
+  if (!cfg) return settings;
+  const out = { ...settings };
+  if (cfg.voice && cfg.voice !== "default") {
+    const narrator = cfg.voice === "narrator";
+    out.voice = narrator ? "male" : cfg.voice;
+    out.voice_style = narrator ? "narrator" : null;
+  }
+  if (cfg.style && settings.engine === "gemini") out.style_prompt = cfg.style;
+  return out;
+}
+
+function renderSpeakerList() {
+  const names = detectSpeakers(batchInput.value);
+  $("speakerEmpty").classList.toggle("hidden", names.length > 0);
+  const rows = names.map((name) => {
+    const cfg = (speakerMap[name] ??= { voice: "default", style: "" });
+    const row = document.createElement("div");
+    row.className = "card speaker-item stack";
+    const title = document.createElement("strong");
+    title.textContent = name;
+    const voice = document.createElement("select");
+    voice.className = "field";
+    voice.setAttribute("aria-label", `${tr("voice")} — ${name}`);
+    const options = [["default", tr("speakerDefault")], ...[...voiceSelect.options].map((o) => [o.value, o.textContent])];
+    options.forEach(([value, label]) => voice.add(new Option(label, value)));
+    voice.value = options.some(([v]) => v === cfg.voice) ? cfg.voice : "default";
+    voice.addEventListener("change", () => { cfg.voice = voice.value; saveSpeakerMap(); });
+    const style = document.createElement("input");
+    style.type = "text";
+    style.className = "field";
+    style.maxLength = 200;
+    style.placeholder = tr("speakerStylePlaceholder");
+    style.setAttribute("aria-label", `${tr("stylePrompt")} — ${name}`);
+    style.value = cfg.style || "";
+    style.addEventListener("input", () => { cfg.style = style.value.trim(); saveSpeakerMap(); });
+    row.append(title, voice, style);
+    return row;
+  });
+  $("speakerList").replaceChildren(...rows);
+}
+
+function closeSpeakers() { $("speakerDrawer").classList.add("hidden"); }
+$("speakersBtn").addEventListener("click", () => {
+  renderSpeakerList();
+  $("speakerDrawer").classList.remove("hidden");
+  $("speakerClose").focus();
+});
+$("speakerClose").addEventListener("click", closeSpeakers);
+$("speakerDrawer").addEventListener("click", (e) => { if (e.target === $("speakerDrawer")) closeSpeakers(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSpeakers(); });
+updateSpeakerCount();
+
+// ===== Studio Mastering + BGM Mixer =====
+const MASTER_KEY = "khmer_tts_studio_mastering_v1";
+const MAX_BGM_BYTES = 15 * 1024 * 1024;
+const trimToggle = $("trimToggle");
+const loudToggle = $("loudToggle");
+const bgmFileInput = $("bgmFile");
+const bgmVolume = $("bgmVolume");
+let bgmFile = null; // File — មិនរក្សាទុកក្នុង Browser (ជ្រើសម្តងទៀតពេលបើកថ្មី)
+
+function saveMastering() {
+  try {
+    localStorage.setItem(MASTER_KEY, JSON.stringify({ trim: trimToggle.checked, loud: loudToggle.checked, volume: Number(bgmVolume.value) }));
+  } catch (_) {}
+}
+try {
+  const saved = JSON.parse(localStorage.getItem(MASTER_KEY) || "{}");
+  trimToggle.checked = saved.trim === true;
+  loudToggle.checked = saved.loud === true;
+  if (Number.isFinite(saved.volume)) bgmVolume.value = Math.min(100, Math.max(0, saved.volume));
+} catch (_) {}
+function syncBgmVolume() { $("bgmVolumeValue").textContent = `${bgmVolume.value}%`; }
+[trimToggle, loudToggle, bgmVolume].forEach((el) => el.addEventListener("input", () => { syncBgmVolume(); saveMastering(); }));
+syncBgmVolume();
+
+function setBgm(file) {
+  bgmFile = file;
+  $("bgmClear").classList.toggle("hidden", !file);
+  $("bgmVolumeGroup").classList.toggle("hidden", !file);
+  $("bgmStatus").textContent = file ? `🎵 ${file.name} (${(file.size / 1048576).toFixed(1)} MB)` : "";
+  if (!file) bgmFileInput.value = "";
+}
+setBgm(null);
+bgmFileInput.addEventListener("change", () => {
+  const file = bgmFileInput.files[0];
+  if (!file) return setBgm(null);
+  if (!/\.(mp3|wav)$/i.test(file.name)) {
+    setBgm(null);
+    $("bgmStatus").textContent = "សូមជ្រើសឯកសារ MP3 ឬ WAV ប៉ុណ្ណោះ។";
+  } else if (file.size > MAX_BGM_BYTES) {
+    setBgm(null);
+    $("bgmStatus").textContent = "ឯកសារធំពេក (អតិបរមា 15MB)។";
+  } else {
+    setBgm(file);
+  }
+});
+$("bgmClear").addEventListener("click", () => setBgm(null));
+
+function masteringFlags() {
+  return { trim_silence: trimToggle.checked, normalize_loudness: loudToggle.checked };
+}
+function addMasteringToForm(form) {
+  if (loudToggle.checked) form.append("normalize_loudness", "true");
+  if (bgmFile) {
+    form.append("bgm", bgmFile, bgmFile.name);
+    form.append("bgm_volume", String(bgmVolume.value));
+  }
+}
+
 // fast = បំបែកតាមច្បាប់ភ្លាមៗ (មិនប្រើ Gemini ដូច្នេះមិនត្រូវការស្ទីល)
 async function prepareScript(fast) {
   const text = batchInput.value.trim();
@@ -1952,12 +2195,16 @@ async function prepareScript(fast) {
     if (!res.ok) throw new Error(await readErrorMessage(res));
     const data = await res.json();
     clearChunks();
-    data.chunks.forEach(buildChunkCard);
+    data.chunks.forEach((chunkText, i) => buildChunkCard(chunkText, i, data.speakers?.[i] ?? null));
     $("chunkSection").classList.remove("hidden");
-    const labels = { gemini: "Gemini AI", fast: "Fast Split", fallback: "Fallback" };
+    const labels = { gemini: "Gemini AI", fast: "Fast Split", fallback: "Fallback", dialogue: "Dialogue" };
     $("batchModeLabel").textContent = labels[data.mode] || data.mode;
+    const unassigned = (data.speaker_names || []).filter((n) => !speakerMap[n] || speakerMap[n].voice === "default");
     prepareStatus.textContent =
-      data.mode === "gemini"
+      data.mode === "dialogue"
+        ? `✅ បានកាត់ជា ${data.chunks.length} កំណាត់ ពី ${data.speaker_names.length} អ្នកនិយាយ` +
+          (unassigned.length ? ` — ⚠️ មិនទាន់កំណត់សំឡេងសម្រាប់៖ ${unassigned.join(", ")} (ចុច «អ្នកនិយាយ»)។` : "។")
+        : data.mode === "gemini"
         ? `✅ AI បានរៀបចំ ${data.chunks.length} កំណាត់ — សូមពិនិត្យមុនបង្កើតសំឡេង។`
         : data.mode === "fast"
           ? `✅ បានកាត់ជា ${data.chunks.length} កំណាត់ (អត្ថបទដដែល)។`
@@ -1991,7 +2238,8 @@ async function showChunkWaveform(chunk) {
 }
 
 // បង្កើតសំឡេងកំណាត់មួយ → { ok, error, quota }
-async function generateChunk(chunk, settings) {
+async function generateChunk(chunk, baseSettings) {
+  const settings = applySpeaker(baseSettings, chunk.speaker); // សំឡេងរបស់តួអង្គ (បើបានកំណត់)
   const text = chunk.textEl.value.trim();
   if (!text) {
     setChunkStatus(chunk, "error", "កំណាត់នេះទទេ។");
@@ -2003,7 +2251,7 @@ async function generateChunk(chunk, settings) {
     const res = await fetch(API_URL, {
       method: "POST",
       headers: await authHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ text, ...settings }),
+      body: JSON.stringify({ text, ...settings, ...masteringFlags() }),
     });
     if (!res.ok) {
       const error = await readErrorMessage(res);
@@ -2117,10 +2365,11 @@ zipBtn.addEventListener("click", async () => {
   const form = new FormData();
   ready.forEach((c, i) => form.append("files", c.blob, `chunk_${i + 1}.mp3`));
   form.append("texts", JSON.stringify(ready.map((c) => c.spokenText)));
+  addMasteringToForm(form);
 
   exporting = true;
   updateBatchControls();
-  batchStatus.textContent = "កំពុងរៀបចំ .zip…";
+  batchStatus.textContent = bgmFile ? "កំពុងរៀបចំ .zip និងលាយ BGM…" : "កំពុងរៀបចំ .zip…";
   try {
     const res = await fetch(`${API_BASE}/api/tts/batch/zip`, {
       method: "POST", headers: await authHeaders(), body: form,
@@ -2151,10 +2400,12 @@ async function exportMerged(output) {
   ready.forEach((c, i) => form.append("files", c.blob, `chunk_${i + 1}.mp3`));
   form.append("texts", JSON.stringify(ready.map((c) => c.spokenText)));
   form.append("output", output);
+  if (output === "mp3") addMasteringToForm(form);
 
   exporting = true;
   updateBatchControls();
-  batchStatus.textContent = output === "mp3" ? "កំពុងបញ្ចូលសំឡេង…" : "កំពុងបង្កើតចំណងជើងរង…";
+  batchStatus.textContent =
+    output === "mp3" ? (bgmFile ? "កំពុងបញ្ចូលសំឡេង និងលាយ BGM…" : "កំពុងបញ្ចូលសំឡេង…") : "កំពុងបង្កើតចំណងជើងរង…";
   try {
     const res = await fetch(`${API_BASE}/api/audio/merge`, { method: "POST", body: form });
     if (!res.ok) throw new Error(await readErrorMessage(res));
@@ -2434,6 +2685,7 @@ function setLanguage(next) {
   updateBatchControls();
   chunks.forEach((c) => (c.el.querySelector(".chunk-badge").textContent = tr(`chunk.${c.status}`)));
   renderRules();
+  if (!$("speakerDrawer").classList.contains("hidden")) renderSpeakerList();
   $("dictSave").textContent = tr(editingRule ? "save" : "add");
   renderVoiceOptions();
   renderProfileList();

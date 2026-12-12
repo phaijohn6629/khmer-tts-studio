@@ -17,7 +17,19 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from dotenv import load_dotenv
 
-from audio_post import apply_studio_warmth, decode_to_pcm, digital_silence, encode_mp3, join_with_silence, trim_silence, SAMPLE_RATE
+from audio_post import (
+    BGM_DEFAULT_VOLUME_PCT,
+    BGM_FADE_S,
+    SAMPLE_RATE,
+    apply_studio_warmth,
+    decode_to_pcm,
+    digital_silence,
+    encode_mp3,
+    finalize_mp3,
+    join_with_silence,
+    master_clip,
+    trim_silence,
+)
 from providers import DEFAULT_ENGINE, get_provider
 from text_processor import (
     _PAUSE_TAG,
@@ -252,6 +264,22 @@ async def synthesize_khmer_speech(
     return await apply_studio_warmth(audio) if studio else audio
 
 
+def pause_edges(text: str) -> Tuple[bool, bool]:
+    """(ស្លាក [pause] នៅដើមអត្ថបទ?, នៅចុងអត្ថបទ?) — ភាពស្ងាត់ទាំងនោះអ្នកប្រើដាក់ដោយចេតនា មិនត្រូវកាត់"""
+    tags = list(_PAUSE_TAG.finditer(text))
+    starts = bool(tags) and not text[: tags[0].start()].strip()
+    ends = bool(tags) and not re.search(r"[^\W_]", text[tags[-1].end() :])
+    return starts, ends
+
+
+async def master_text_clip(audio: bytes, text: str, trim: bool = False, loudnorm: bool = False) -> bytes:
+    """Studio Mastering ក្នុងកំណាត់មួយ (កាត់ភាពស្ងាត់លើស + -14 LUFS)។ មិនដំណើរការ cache — cache រក្សាសំឡេងដើម"""
+    if not (trim or loudnorm):
+        return audio
+    starts, ends = pause_edges(text)
+    return await master_clip(audio, trim_start=trim and not starts, trim_end=trim and not ends, loudnorm=loudnorm)
+
+
 # ===== បញ្ចូលកំណាត់ទាំងអស់ជាឯកសារតែមួយ + ចំណងជើងរង (.srt) =====
 async def merge_chunks(clips: List[bytes], texts: List[str]) -> Tuple[bytes, List[Tuple[int, int]]]:
     """
@@ -264,10 +292,8 @@ async def merge_chunks(clips: List[bytes], texts: List[str]) -> Tuple[bytes, Lis
     for index, (audio, text) in enumerate(zip(clips, texts)):
         if index:
             pcm.extend(digital_silence(CHUNK_GAP_MS))
-        tags = list(_PAUSE_TAG.finditer(text))
         # កាត់ភាពស្ងាត់ដែលម៉ាស៊ីន TTS បន្ថែម ប៉ុន្តែរក្សាស្លាក [pause] ដែលអ្នកប្រើដាក់នៅដើម/ចុង
-        starts_with_pause = bool(tags) and not text[: tags[0].start()].strip()
-        ends_with_pause = bool(tags) and not re.search(r"[^\W_]", text[tags[-1].end() :])
+        starts_with_pause, ends_with_pause = pause_edges(text)
         clip = trim_silence(
             await decode_to_pcm(audio), start=not starts_with_pause, end=not ends_with_pause
         )
@@ -277,8 +303,14 @@ async def merge_chunks(clips: List[bytes], texts: List[str]) -> Tuple[bytes, Lis
     return bytes(pcm), timings
 
 
-async def merged_mp3(clips: List[bytes], texts: List[str]) -> bytes:
+async def merged_mp3(
+    clips: List[bytes], texts: List[str], bgm: Optional[bytes] = None,
+    bgm_volume_pct: float = BGM_DEFAULT_VOLUME_PCT, loudnorm: bool = False,
+) -> bytes:
+    """MP3 រួម — ស្រេចចិត្តលាយតន្ត្រីផ្ទៃខាងក្រោយ (រសាត់ ២ វិនាទីចុង) និង -14 LUFS"""
     pcm, _ = await merge_chunks(clips, texts)
+    if bgm or loudnorm:
+        return await finalize_mp3(pcm, bgm, bgm_volume_pct, loudnorm)
     return await encode_mp3(pcm)
 
 
@@ -302,7 +334,8 @@ def build_srt(texts: List[str], timings: List[Tuple[int, int]]) -> str:
 
 # ===== Render Pack (.zip) — សម្រាប់ OpenShot / OpenFilm និង AI Agent =====
 async def build_render_pack(
-    clips: List[bytes], texts: List[str], meta: Optional[Dict[str, Any]] = None
+    clips: List[bytes], texts: List[str], meta: Optional[Dict[str, Any]] = None,
+    bgm: Optional[bytes] = None, bgm_volume_pct: float = BGM_DEFAULT_VOLUME_PCT, loudnorm: bool = False,
 ) -> bytes:
     """
     កញ្ចប់ .zip៖ chunks/01.mp3… + full_voiceover.mp3 + subtitles.srt + manifest.json
@@ -312,7 +345,8 @@ async def build_render_pack(
     to_ms = lambda pcm: round(len(pcm) / 2 * 1000 / SAMPLE_RATE)
     file_ms = [to_ms(await decode_to_pcm(clip)) for clip in clips]
     pcm, timings = await merge_chunks(clips, texts)
-    full_mp3 = await encode_mp3(pcm)
+    # BGM/-14 LUFS ប៉ះតែ full_voiceover.mp3 — chunks/NN.mp3 នៅតែជាសំឡេងនិយាយសុទ្ធ សម្រាប់ដាក់លើ timeline
+    full_mp3 = await finalize_mp3(pcm, bgm, bgm_volume_pct, loudnorm) if (bgm or loudnorm) else await encode_mp3(pcm)
     srt = build_srt(texts, timings)
     width = max(2, len(str(len(clips))))
 
@@ -335,6 +369,8 @@ async def build_render_pack(
         "chunk_count": len(clips),
         "full_audio": "full_voiceover.mp3",
         "subtitles": "subtitles.srt",
+        "mastering": {"loudness_lufs": -14 if loudnorm else None},
+        "bgm": {"volume_pct": bgm_volume_pct, "fade_out_s": BGM_FADE_S} if bgm else None,
         "chunks": entries,
         **(meta or {}),
     }

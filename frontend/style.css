@@ -568,3 +568,15 @@ button.nav-item:hover { transform: translateX(3px); }
 .toast.warn { border-color: var(--amber); }
 .toast.danger { border-color: var(--red); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ===== Step 1.6៖ Auto-Normalize, Speakers, Mastering ===== */
+.autonorm { display: flex; flex-direction: column; gap: 10px; }
+.autonorm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.autonorm-panel { padding: 14px; }
+.autonorm-panel .preview-out { max-height: 220px; }
+.autonorm-actions { margin-top: 10px; flex-wrap: wrap; }
+.chunk-speaker { color: var(--accent); border-color: rgba(138, 180, 248, .45); background: var(--accent-soft); max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+.speaker-item { padding: 14px; gap: 8px; }
+.speaker-item strong { overflow-wrap: anywhere; }
+.switch-row .sub { margin-left: 4px; }
+input[type="file"].field { padding: 6px 10px; font-size: 12.5px; }

@@ -17,11 +17,12 @@ from pydantic import BaseModel, Field
 import api_keys
 import costs
 from api_keys import Identity
-from audio_post import ffmpeg_available
+from audio_post import BGM_DEFAULT_VOLUME_PCT, ffmpeg_available, is_supported_bgm
+from khmer_normalizer import auto_normalize
 from quota import check_quota, log_usage
 from rate_limit import check_script_rate_limit
 from providers.voxcpm import _api_url, resolve_remote_url, validate_remote_url
-from script_director import prepare_script
+from script_director import prepare_script, strip_speaker_tags
 from text_processor import normalize_keeping_pause_tags
 from tts_engine import (
     DEFAULT_PITCH,
@@ -30,6 +31,7 @@ from tts_engine import (
     build_render_pack,
     build_srt,
     is_cached,
+    master_text_clip,
     merge_chunks,
     merged_mp3,
     synthesize_cached,
@@ -39,7 +41,7 @@ PUBLIC_API_URL = os.getenv("PUBLIC_API_URL", "https://khmer-tts-studio.onrender.
 
 app = FastAPI(
     title="Khmer TTS Studio API",
-    version="1.5.0",
+    version="1.6.0",
     description=(
         "Khmer text-to-speech for math teaching. Authenticate with `Authorization: Bearer ktts_live_...` "
         "(create a key in the web app: Settings → AI Agent & Developer API). "
@@ -84,6 +86,7 @@ UPLOADED_VOICES_DIR.mkdir(parents=True, exist_ok=True)
 MAX_VOICE_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB
 MAX_MERGE_CHUNKS = 300
 MAX_MERGE_BYTES = 80 * 1024 * 1024  # 80 MB
+MAX_BGM_BYTES = 15 * 1024 * 1024  # 15 MB
 MAX_REFERENCE_B64_CHARS = 2_000_000  # WAV ~1.5MB (Frontend ផ្ញើ ≤15 វិនាទី 24kHz mono ≈ 720KB)
 
 
@@ -109,12 +112,19 @@ class TTSRequest(BaseModel):
     colab_url: Optional[str] = Field(default=None, max_length=200)
     style_prompt: Optional[str] = Field(default=None, max_length=200)  # ប្រើតែជាមួយ Gemini
     custom_rules: List[PronunciationRule] = Field(default_factory=list, max_length=100)
+    # Studio Mastering (ស្រេចចិត្ត) — ធ្វើក្រោយ cache ដូច្នេះមិនប៉ះសំឡេងដើម
+    trim_silence: bool = Field(default=False, description="Trim excess leading/trailing silence.")
+    normalize_loudness: bool = Field(default=False, description="Normalize to -14 LUFS.")
 
 
 class NormalizeRequest(BaseModel):
     text: str = Field(..., max_length=5000)
     engine: str = Field(default="standard", pattern="^(standard|google|gemini|voxcpm)$")
     custom_rules: List[PronunciationRule] = Field(default_factory=list, max_length=100)
+
+
+class AutoNormalizeRequest(BaseModel):
+    text: str = Field(..., max_length=20000)
 
 
 class ScriptPrepareRequest(BaseModel):
@@ -147,6 +157,13 @@ def normalize_preview(req: NormalizeRequest):
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@app.post("/api/normalize/auto")
+def auto_normalize_text(req: AutoNormalizeRequest):
+    """Auto-Normalize៖ លេខ រូបិយប័ណ្ណ ភាគរយ កាលបរិច្ឆេទ ឯកតា → ពាក្យខ្មែរ (រក្សា $...$ និង [pause: Xs])។ មិនប្រើ TTS/កូតា"""
+    normalized = auto_normalize(req.text)
+    return {"normalized": normalized, "changed": normalized != req.text.replace("\r\n", "\n").strip()}
+
+
 @app.post("/api/script/prepare")
 def prepare_batch_script(req: ScriptPrepareRequest, request: Request):
     """Batch / Lesson Mode៖ រៀបចំស្គ្រីបវែងជាកំណាត់ៗ (Gemini ឬ fallback) — mode="fast" មិនប្រើ Gemini"""
@@ -158,13 +175,31 @@ def prepare_batch_script(req: ScriptPrepareRequest, request: Request):
     return result
 
 
+async def read_bgm(upload: Optional[UploadFile]) -> Optional[bytes]:
+    """អាន និងផ្ទៀងផ្ទាត់តន្ត្រីផ្ទៃខាងក្រោយ (MP3/WAV ≤ 15MB) — គ្មានឯកសារ → None"""
+    if upload is None:
+        return None
+    data = await upload.read(MAX_BGM_BYTES + 1)
+    if not data:
+        return None
+    if len(data) > MAX_BGM_BYTES:
+        raise HTTPException(status_code=400, detail="ឯកសារតន្ត្រីធំពេក (អតិបរមា 15MB)។")
+    if not is_supported_bgm(data):
+        raise HTTPException(status_code=400, detail="តន្ត្រីផ្ទៃខាងក្រោយត្រូវតែជា MP3 ឬ WAV។")
+    return data
+
+
 @app.post("/api/audio/merge")
 async def merge_audio(
     files: List[UploadFile] = File(...),
     texts: str = Form(...),  # JSON list ត្រូវនឹងលំដាប់ files
     output: str = Form("mp3", pattern="^(mp3|srt)$"),
+    bgm: Optional[UploadFile] = File(None, description="Optional background music (MP3/WAV)."),
+    bgm_volume: float = Form(BGM_DEFAULT_VOLUME_PCT, ge=0, le=100, description="BGM volume, percent."),
+    normalize_loudness: bool = Form(False, description="Normalize the merged MP3 to -14 LUFS."),
 ):
-    """Batch Mode៖ បញ្ចូលសំឡេងកំណាត់ទាំងអស់ជា MP3 តែមួយ ឬបង្កើតចំណងជើងរង .srt ដែលត្រូវពេលគ្នា"""
+    """Batch Mode៖ បញ្ចូលសំឡេងកំណាត់ទាំងអស់ជា MP3 តែមួយ ឬបង្កើតចំណងជើងរង .srt ដែលត្រូវពេលគ្នា
+    ស្រេចចិត្ត៖ តន្ត្រីផ្ទៃខាងក្រោយ (រសាត់ ២ វិនាទីចុង) និង -14 LUFS"""
     try:
         captions = json.loads(texts)
         valid = isinstance(captions, list) and all(isinstance(t, str) for t in captions)
@@ -186,12 +221,16 @@ async def merge_audio(
         if total > MAX_MERGE_BYTES:
             raise HTTPException(status_code=400, detail="សំឡេងសរុបធំពេក (អតិបរមា 80MB)។")
         clips.append(data)
+    bgm_data = await read_bgm(bgm)
 
     try:
         if output == "srt":
             _, timings = await merge_chunks(clips, captions)
             return Response(content=build_srt(captions, timings), media_type="application/x-subrip")
-        return Response(content=await merged_mp3(clips, captions), media_type="audio/mpeg")
+        return Response(
+            content=await merged_mp3(clips, captions, bgm_data, bgm_volume, normalize_loudness),
+            media_type="audio/mpeg",
+        )
     except RuntimeError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -393,6 +432,7 @@ async def generate_tts(req: TTSRequest, identity: Identity = Depends(current_ide
             prompt_wav=prompt_wav,
             prompt_text=req.prompt_text,
         )
+        audio_bytes = await master_text_clip(audio_bytes, req.text, req.trim_silence, req.normalize_loudness)
         return Response(
             content=audio_bytes,
             media_type="audio/mpeg",
@@ -422,12 +462,14 @@ class BatchRequest(BaseModel):
     voice_style: Optional[str] = Field(default=None, pattern="^narrator$")
     colab_url: Optional[str] = Field(default=None, max_length=200)
     custom_rules: List[PronunciationRule] = Field(default_factory=list, max_length=100)
+    trim_silence: bool = Field(default=False, description="Trim excess leading/trailing silence of each chunk.")
+    normalize_loudness: bool = Field(default=False, description="Normalize each chunk and the full voiceover to -14 LUFS.")
 
 
 def _batch_texts(req: BatchRequest) -> List[str]:
     if bool(req.chunks) == bool(req.script):
         raise HTTPException(status_code=400, detail="សូមផ្តល់ `chunks` ឬ `script` តែមួយប៉ុណ្ណោះ។")
-    texts = [c.strip() for c in req.chunks] if req.chunks else prepare_script(
+    texts = [strip_speaker_tags(c).strip() for c in req.chunks] if req.chunks else prepare_script(
         req.script, mode="fast", max_chars=req.max_chars
     )["chunks"]
     texts = [t for t in texts if t]
@@ -455,7 +497,8 @@ async def synthesize_batch(identity: Identity, req: BatchRequest, texts: List[st
 
     async def one(text: str):
         async with semaphore:
-            return await billed_synthesize(identity, text, req.engine, **kw)
+            audio, hit = await billed_synthesize(identity, text, req.engine, **kw)
+            return await master_text_clip(audio, text, req.trim_silence, req.normalize_loudness), hit
 
     tasks = [asyncio.ensure_future(one(t)) for t in texts]
     try:
@@ -512,6 +555,7 @@ async def render_pack(req: BatchRequest, identity: Identity = Depends(current_id
         pack = await build_render_pack(
             [a for a, _ in results], texts,
             {"engine": req.engine, "voice": req.voice, "cached_chunks": sum(1 for _, h in results if h)},
+            loudnorm=req.normalize_loudness,
         )
     except RuntimeError as e:
         if isinstance(e, TTSUpstreamError):
@@ -532,6 +576,9 @@ async def render_pack(req: BatchRequest, identity: Identity = Depends(current_id
 async def batch_zip(
     files: List[UploadFile] = File(..., description="Chunk MP3s in order."),
     texts: str = Form(..., description="JSON array of the text of each file, same order."),
+    bgm: Optional[UploadFile] = File(None, description="Optional background music (MP3/WAV) mixed into full_voiceover.mp3."),
+    bgm_volume: float = Form(BGM_DEFAULT_VOLUME_PCT, ge=0, le=100, description="BGM volume, percent."),
+    normalize_loudness: bool = Form(False, description="Normalize full_voiceover.mp3 to -14 LUFS."),
     identity: Identity = Depends(current_identity),
 ):
     """No synthesis (no quota or cost): packs MP3s you already have into the same .zip layout as `/api/v1/render-pack`."""
@@ -556,8 +603,11 @@ async def batch_zip(
         if total > MAX_MERGE_BYTES:
             raise HTTPException(status_code=400, detail="សំឡេងសរុបធំពេក (អតិបរមា 80MB)។")
         clips.append(data)
+    bgm_data = await read_bgm(bgm)
     try:
-        pack = await build_render_pack(clips, captions)
+        pack = await build_render_pack(
+            clips, captions, bgm=bgm_data, bgm_volume_pct=bgm_volume, loudnorm=normalize_loudness
+        )
     except RuntimeError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return Response(

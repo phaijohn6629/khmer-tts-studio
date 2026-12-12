@@ -9,9 +9,9 @@ import re
 import urllib.error
 import urllib.request
 from collections import Counter
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
-from text_processor import _PAUSE_TAG, clean_khmer_text
+from text_processor import _PAUSE_TAG, SPEAKER_TAG, clean_khmer_text, speaker_name
 from text_processor import math_spans as _math_spans
 
 logger = logging.getLogger("script_director")
@@ -246,11 +246,60 @@ def _gemini_chunks(text: str, persona: str, custom_instruction: str, max_chars: 
     ]
 
 
+# ===== Multi-Speaker Dialogue — [គ្រូ]: … / [Speaker A]: … =====
+MAX_SPEAKERS = 12
+
+
+def parse_dialogue(text: str) -> List[Tuple[Optional[str], str]]:
+    """បំបែកស្គ្រីបជាវេននិយាយ [(អ្នកនិយាយ ឬ None, អត្ថបទ)] តាមស្លាកនៅដើមបន្ទាត់។
+    បន្ទាត់ដែលគ្មានស្លាកបន្តជាវេនរបស់អ្នកនិយាយមុន។ ស្លាកក្នុងរូបមន្ត $$...$$ មិនរាប់ទេ។"""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    spans = _math_spans(text)
+    tags = [
+        (m, speaker_name(m.group(1)))
+        for m in SPEAKER_TAG.finditer(text)
+        if speaker_name(m.group(1)) and not _inside(m.start(), spans)
+    ]
+    turns: List[Tuple[Optional[str], str]] = []
+    cursor, current = 0, None
+    for match, name in tags:
+        turns.append((current, text[cursor : match.start()]))
+        cursor, current = match.end(), name
+    turns.append((current, text[cursor:]))
+    return [(name, body.strip()) for name, body in turns if body.strip()]
+
+
+def detect_speakers(text: str) -> List[str]:
+    """ឈ្មោះអ្នកនិយាយតាមលំដាប់ដែលបង្ហាញដំបូង (មិនជាន់គ្នា)"""
+    return list(dict.fromkeys(name for name, _ in parse_dialogue(text) if name))
+
+
+def strip_speaker_tags(text: str) -> str:
+    """ដកស្លាក [គ្រូ]: ចេញ (សម្រាប់អត្ថបទដែលត្រូវអាន — ស្លាកមិនត្រូវអានឡើង)"""
+    if not detect_speakers(text):
+        return text
+    return "\n".join(body for _, body in parse_dialogue(text))
+
+
+def _dialogue_chunks(text: str, max_chars: int) -> dict:
+    chunks: List[str] = []
+    speakers: List[Optional[str]] = []
+    for name, body in parse_dialogue(text):
+        for piece in fallback_split(body, max_chars):
+            chunks.append(piece)
+            speakers.append(name)
+    return {"chunks": chunks, "speakers": speakers, "speaker_names": detect_speakers(text), "mode": "dialogue"}
+
+
 def prepare_script(
     text: str, persona: str = "teacher", custom_instruction: str = "", max_chars: int = 200, mode: str = "ai"
 ) -> dict:
     """ត្រឡប់ {"chunks": [...], "mode": "gemini" | "fallback" | "fast"}
-    mode="fast" → បំបែកតាមច្បាប់ភ្លាមៗ មិនហៅ Gemini"""
+    mode="fast" → បំបែកតាមច្បាប់ភ្លាមៗ មិនហៅ Gemini
+    មានស្លាកអ្នកនិយាយ → mode="dialogue" + "speakers" (ស្របតាម chunks) + "speaker_names"
+    (បំបែកតាមច្បាប់ម្តងមួយវេន មិនប្រើ Gemini ដើម្បីកុំឱ្យ AI លាយវេនអ្នកនិយាយ)"""
+    if detect_speakers(text):
+        return _dialogue_chunks(text, max_chars)
     if mode == "fast":
         return {"chunks": fallback_split(text, max_chars), "mode": "fast"}
     api_key = (os.getenv("GEMINI_API_KEY") or "").strip()

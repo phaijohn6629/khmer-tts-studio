@@ -61,6 +61,16 @@ _PAUSE_TAG = re.compile(
     r"\[[^\S\n]*pause[^\S\n]*:[^\S\n]*([0-9០-៩]+(?:\.[0-9០-៩]+)?|\.[0-9០-៩]+)[^\S\n]*s[^\S\n]*\]",
     re.IGNORECASE,
 )
+# ស្លាកអ្នកនិយាយនៅដើមបន្ទាត់៖ [គ្រូ]: …  [Speaker A]: …  (មិនមែនស្លាក [pause: 1s] ទេ)
+SPEAKER_TAG = re.compile(r"^[^\S\n]*\[([^\[\]\n]{1,30})\][^\S\n]*[:：៖][^\S\n]*", re.MULTILINE)
+
+
+def speaker_name(raw: str) -> Optional[str]:
+    """ឈ្មោះអ្នកនិយាយ (សម្អាតដកឃ្លា) ឬ None បើជាស្លាកផ្អាក"""
+    name = " ".join(raw.split())
+    return None if not name or re.match(r"pause\b", name, re.IGNORECASE) else name
+
+
 MAX_TAG_PAUSE_MS = 10_000  # ស្លាកមួយ
 MAX_TOTAL_TAG_PAUSE_MS = 60_000  # គ្រប់ស្លាកបូកគ្នា
 

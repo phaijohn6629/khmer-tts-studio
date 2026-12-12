@@ -96,6 +96,8 @@
                 </select>
               </div>
 
+              <div class="autonorm" data-source="textInput" data-max="5000"></div>
+
               <div class="card editor">
                 <div class="editor-toolbar" role="toolbar" aria-label="បញ្ចូលរហ័ស" data-i18n-aria-label="quickInsert">
                   <button type="button" class="tool-btn" data-insert="[pause: 0.5s]" title="បញ្ចូលការផ្អាក 0.5 វិនាទី" data-i18n-title="pause05Tip" data-i18n="pause05">+ ឈប់ 0.5s</button>
@@ -136,6 +138,7 @@
             <div id="batchView" class="stack">
               <section class="card stack">
                 <div class="card-head"><h3 data-i18n="batchStep1">១. បញ្ចូលស្គ្រីប</h3><span id="batchCharCount" class="hint">0 / 20,000 តួអក្សរ</span></div>
+                <div class="autonorm" data-source="batchInput" data-max="20000"></div>
                 <label for="batchInput" class="sr-only" data-i18n="longScript">ស្គ្រីបវែង</label>
                 <textarea id="batchInput" class="field batch-input" maxlength="20000" spellcheck="false"
                   placeholder="បិទភ្ជាប់ស្គ្រីបមេរៀនវែងនៅទីនេះ… រូបមន្ត $...$ ត្រូវបានរក្សាដដែល។" data-i18n-placeholder="batchPlaceholder"></textarea>
@@ -157,8 +160,38 @@
                 <div class="prepare-row">
                   <button type="button" id="prepareBtn" class="btn btn-accent" data-i18n="prepare">រៀបចំស្គ្រីប</button>
                   <button type="button" id="fastSplitBtn" class="btn" title="បំបែកស្គ្រីបភ្លាមៗ ដោយមិនប្រើ AI និងមិនអស់កូតា" data-i18n-title="fastSplitTip" data-i18n="fastSplit">កាត់រហ័ស</button>
+                  <button type="button" id="speakersBtn" class="btn" aria-haspopup="dialog" title="កំណត់សំឡេងសម្រាប់ [គ្រូ]: / [សិស្ស]: …" data-i18n-title="speakersTip"><span data-i18n="speakers">អ្នកនិយាយ (Speakers)</span> <span id="speakerCount" class="soon-pill">0</span></button>
                 </div>
                 <p id="prepareStatus" class="status" aria-live="polite"></p>
+              </section>
+
+              <!-- Studio Mastering + BGM Mixer -->
+              <section class="card stack" aria-labelledby="masterTitle">
+                <div class="card-head"><h3 id="masterTitle" data-i18n="masterTitle">Studio Mastering &amp; BGM</h3></div>
+                <label class="switch-row">
+                  <span><span data-i18n="trimSilence">កាត់ភាពស្ងាត់លើស (Auto-Trim)</span> <span class="sub" data-i18n="trimSilenceSub">ដើម/ចុងរាល់កំណាត់</span></span>
+                  <input type="checkbox" id="trimToggle" class="switch" role="switch" />
+                </label>
+                <label class="switch-row">
+                  <span><span data-i18n="loudNorm">កម្រិតឮស្មើគ្នា (Auto Loudness)</span> <span class="sub">-14 LUFS</span></span>
+                  <input type="checkbox" id="loudToggle" class="switch" role="switch" />
+                </label>
+                <div>
+                  <div class="label-row">
+                    <label for="bgmFile" class="label" data-i18n="bgm">តន្ត្រីផ្ទៃខាងក្រោយ (BGM) — MP3 / WAV</label>
+                    <button type="button" id="bgmClear" class="link-btn danger hidden" data-i18n="delete">លុប</button>
+                  </div>
+                  <input type="file" id="bgmFile" class="field" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" />
+                  <p id="bgmStatus" class="status" aria-live="polite"></p>
+                </div>
+                <div id="bgmVolumeGroup">
+                  <div class="label-row">
+                    <label for="bgmVolume"><span data-i18n="bgmVolume">កម្រិតសំឡេង BGM</span></label>
+                    <strong id="bgmVolumeValue" class="value-pill">12%</strong>
+                  </div>
+                  <input type="range" id="bgmVolume" min="0" max="100" step="1" value="12" />
+                </div>
+                <p class="hint" data-i18n="masterHint">កាត់ភាពស្ងាត់ និង -14 LUFS ប្រើលើកំណាត់ដែលបង្កើតថ្មី។ BGM លាយក្នុង MP3 រួម និង full_voiceover.mp3 ក្នុង .zip ហើយរសាត់បាត់ ២ វិនាទីចុង។</p>
               </section>
 
               <section id="chunkSection" class="stack hidden">
@@ -422,6 +455,7 @@
     <article class="card chunk">
       <div class="chunk-head">
         <span class="take-tag chunk-num"></span>
+        <span class="chunk-speaker soon-pill hidden"></span>
         <span class="chunk-badge"></span>
         <button type="button" class="btn chunk-regen" data-i18n="regen">បង្កើតឡើងវិញ</button>
       </div>
@@ -431,6 +465,39 @@
       <p class="chunk-error warn-hint hidden"></p>
     </article>
   </template>
+
+  <template id="autoNormTpl">
+    <div class="autonorm-row">
+      <button type="button" class="btn autonorm-btn"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg><span data-i18n="autoNorm">បំប្លែងអក្សរសម្រាប់អាន (Auto-Normalize)</span></button>
+      <span class="hint" data-i18n="autoNormHint">លេខ ដុល្លារ % កាលបរិច្ឆេទ ឯកតា → ពាក្យខ្មែរ</span>
+    </div>
+    <div class="card preview autonorm-panel hidden">
+      <div class="card-head">
+        <h3 data-i18n="autoNormPreview">អត្ថបទដែលបានបំប្លែង (មើលជាមុន)</h3>
+        <button type="button" class="link-btn autonorm-close" data-i18n="close">បិទ</button>
+      </div>
+      <p class="preview-out autonorm-out" role="region" aria-live="polite"></p>
+      <div class="dict-actions autonorm-actions">
+        <button type="button" class="btn btn-accent autonorm-apply" data-i18n="autoNormApply">ប្រើអត្ថបទនេះជំនួស</button>
+        <button type="button" class="btn autonorm-undo hidden" data-i18n="autoNormUndo">ត្រឡប់ទៅដើមវិញ</button>
+      </div>
+      <p class="status autonorm-msg" aria-live="polite"></p>
+    </div>
+  </template>
+
+  <!-- ===== Speaker Mapping ===== -->
+  <div id="speakerDrawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="speakerTitle">
+    <div class="drawer-box">
+      <div class="card-head">
+        <h2 id="speakerTitle" data-i18n="speakers">អ្នកនិយាយ (Speakers)</h2>
+        <button type="button" id="speakerClose" class="link-btn" aria-label="បិទ" data-i18n-aria-label="close">✕</button>
+      </div>
+      <p class="hint" data-i18n="speakerHint">សរសេរ [គ្រូ]: … ឬ [Speaker A]: … នៅដើមបន្ទាត់ក្នុងស្គ្រីប។ កំណត់សំឡេង និងស្ទីលសម្រាប់តួអង្គនីមួយៗ ហើយ «កាត់រហ័ស» និង «បង្កើតសំឡេងទាំងអស់» នឹងប្រើវាស្វ័យប្រវត្តិ។</p>
+      <p id="speakerEmpty" class="hint hidden" data-i18n="speakerEmpty">មិនទាន់រកឃើញស្លាកអ្នកនិយាយក្នុងស្គ្រីបទេ។ ឧ. [គ្រូ]: សួស្តីសិស្សៗ។</p>
+      <div id="speakerList" class="stack"></div>
+      <p class="hint" data-i18n="speakerStyleNote">ស្ទីលប្រើបានតែជាមួយម៉ាស៊ីន Gemini។ ទទេ = ប្រើស្ទីលទូទៅ។</p>
+    </div>
+  </div>
 
   <!-- ===== វចនានុក្រមបញ្ចេញសំឡេង ===== -->
   <div id="dictDrawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="dictTitle">

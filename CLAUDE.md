@@ -19,6 +19,9 @@ Khmer text-to-speech web app aimed at math teaching. See `BLUEPRINT.md` for the 
 - API keys live in `backend/.env` (git-ignored; copy from `.env.example`). Never in `frontend/`.
 - `text_processor.py` — `normalize_math_and_numbers()`, `clean_khmer_text()`, `split_text_chunks()` (800 chars).
 - `khmer_math_lexicon.py` — vocabulary data only (symbols, functions, units, abbreviations, A–Z sounds, classroom phrases, prosody connectors).
+- `khmer_normalizer.py` — `auto_normalize()` (`POST /api/normalize/auto`): rewrites standalone numbers, `$14.50`, `75%`, dates, units as Khmer words; never touches `$...$`/`$$...$$`, `[pause: Xs]` or speaker tags. Its vocabulary lives in the lexicon (`NORMALIZER_UNITS`, `KHMER_MONTHS`).
+- Dialogue: `[គ្រូ]: …` tags (`SPEAKER_TAG` in `text_processor.py`) are parsed by `script_director.parse_dialogue`; `/api/script/prepare` then returns `mode: "dialogue"` with parallel `speakers`. The frontend maps each speaker to a voice/style (localStorage) and applies it per chunk in `generateChunk`.
+- Mastering (`audio_post.py`, via static-ffmpeg): optional per-chunk trim + two-pass `loudnorm` −14 LUFS (`trim_silence` / `normalize_loudness` on `/api/tts`, applied after the cache), and BGM (MP3/WAV ≤ 15 MB, volume %, 2 s fade-out) mixed only into the merged MP3 / `full_voiceover.mp3`, never into `chunks/NN.mp3`.
 - Pipeline: `main.py` → `tts_engine.py` → normalize → pause segments → chunk → edge-tts → join with silence.
 - `frontend/app.js` calls the Render URL in `API_URL`. Render may take ~30–50 s to wake from sleep.
 
